@@ -1,5 +1,5 @@
 /* MOON: Perfil premium integrado sobre App-MOON-Feed-social-completo.jsx. */
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, CircleMarker, MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -124,6 +124,7 @@ function App() {
   const [profileOriginalName, setProfileOriginalName] = useState("");
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [profileOnboarding, setProfileOnboarding] = useState(false);
+  const [showAccountWelcomePanel, setShowAccountWelcomePanel] = useState(false);
 
   const [profileForm, setProfileForm] = useState({
     city: "",
@@ -400,6 +401,7 @@ function App() {
   const [adminSupportActionLoading, setAdminSupportActionLoading] = useState(false);
   const [adminEvents, setAdminEvents] = useState([]);
   const [eventsIntroActive, setEventsIntroActive] = useState(false);
+  const [eventsTab, setEventsTab] = useState("eventos");
   const [adminEventsLoading, setAdminEventsLoading] = useState(false);
   const [adminEventSaving, setAdminEventSaving] = useState(false);
   const [adminEventImageFile, setAdminEventImageFile] = useState(null);
@@ -634,6 +636,18 @@ function App() {
   const [chatOrigin, setChatOrigin] = useState("inside");
   const [reportTarget, setReportTarget] = useState(null);
   const [showChatMenu, setShowChatMenu] = useState(false);
+  const [privateVaultOpen, setPrivateVaultOpen] = useState(false);
+  const [privateAlbums, setPrivateAlbums] = useState([]);
+  const [privateAlbumLoading, setPrivateAlbumLoading] = useState(false);
+  const [privateAlbumName, setPrivateAlbumName] = useState("");
+  const [privateAlbumFiles, setPrivateAlbumFiles] = useState([]);
+  const [privateAlbumEditing, setPrivateAlbumEditing] = useState(null);
+  const [privateAlbumRemovedMedia, setPrivateAlbumRemovedMedia] = useState([]);
+  const [privateAlbumSaving, setPrivateAlbumSaving] = useState(false);
+  const [privateAlbumViewer, setPrivateAlbumViewer] = useState(null);
+  const [privateAlbumViewerUrls, setPrivateAlbumViewerUrls] = useState([]);
+  const [privateAlbumViewerLoading, setPrivateAlbumViewerLoading] = useState(false);
+  const [privateAlbumMediaPreview, setPrivateAlbumMediaPreview] = useState(null);
 
   const [showSelectedProfileMenu, setShowSelectedProfileMenu] = useState(false);
   const [legalPage, setLegalPage] = useState(null);
@@ -830,12 +844,14 @@ function App() {
 
       if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
         setMessage("Este navegador não oferece suporte a notificações push.");
+        showToast({ title: "NOTIFICAÇÕES INDISPONÍVEIS", body: "Este navegador não oferece suporte a notificações push." });
         return;
       }
 
       const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
       if (!vapidPublicKey) {
         setMessage("Configure VITE_VAPID_PUBLIC_KEY no arquivo .env do projeto e publique novamente.");
+        showToast({ title: "CONFIGURAÇÃO NECESSÁRIA", body: "As notificações precisam ser configuradas no servidor antes de serem ativadas." });
         return;
       }
 
@@ -845,6 +861,7 @@ function App() {
 
       if (permission !== "granted") {
         setMessage("Permita as notificações nas configurações do navegador para ativá-las na MOON.");
+        showToast({ title: "PERMISSÃO NÃO CONCEDIDA", body: "Você pode liberar as notificações nas configurações do navegador." });
         return;
       }
 
@@ -880,6 +897,7 @@ function App() {
     } catch (error) {
       console.error("ERRO AO ATIVAR NOTIFICAÇÕES PUSH:", error);
       setMessage(error?.message || "Não foi possível ativar as notificações push.");
+      showToast({ title: "NÃO FOI POSSÍVEL ATIVAR", body: error?.message || "Tente novamente em instantes." });
     }
   }
 
@@ -954,7 +972,7 @@ function App() {
     }
   }
 
-  function showToast({ title = "", body = "" }) {
+  function showToast({ title = "", body = "", duration = 3800 }) {
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
     }
@@ -967,7 +985,7 @@ function App() {
 
     toastTimeoutRef.current = setTimeout(() => {
       setToast(null);
-    }, 3800);
+    }, duration);
   }
 
   useEffect(() => {
@@ -1054,13 +1072,13 @@ function App() {
 
         if (outcome === "accepted") {
           setPwaInstallAvailable(false);
-          setMessage("MOON adicionada ao seu dispositivo.");
+          showToast({ title: "MOON INSTALADA", body: "A MOON foi adicionada ao seu dispositivo." });
         } else {
-          setMessage("A instalação foi cancelada. Você pode tentar novamente quando quiser.");
+          showToast({ title: "INSTALAÇÃO CANCELADA", body: "Você pode adicionar a MOON à tela inicial quando quiser." });
         }
       } catch (error) {
         console.warn("NÃO FOI POSSÍVEL ABRIR A INSTALAÇÃO DA MOON:", error);
-        setMessage("Não foi possível abrir a instalação agora. Tente novamente.");
+        showToast({ title: "INSTALAÇÃO INDISPONÍVEL", body: "Tente pelo menu do navegador e escolha Adicionar à tela inicial." });
       } finally {
         deferredInstallPromptRef.current = null;
       }
@@ -1071,12 +1089,15 @@ function App() {
     if (pwaIosInstallAvailable) {
       setMessage("");
       setShowIosInstallGuide(true);
+      showToast({ title: "ADICIONE A MOON À TELA INICIAL", body: "Siga as instruções para instalar a MOON no seu iPhone." });
       return;
     }
 
-    setMessage(
-      "Use o menu do navegador e escolha 'Instalar MOON' ou 'Adicionar à tela inicial'."
-    );
+    showToast({
+      title: "ADICIONE A MOON À TELA INICIAL",
+      body: "Abra o menu do navegador e escolha Instalar ou Adicionar à tela inicial.",
+      duration: 6000,
+    });
   }
 
   useEffect(() => {
@@ -3231,13 +3252,6 @@ function App() {
       return;
     }
 
-    if (data.is_verified !== true && !import.meta.env.DEV) {
-      setProfileDisplayName(data.name || "");
-      setProfileBirthDate(data.birth_date || "");
-      setScreen("verification");
-      return;
-    }
-
     setProfileDisplayName(data.name || "");
     setProfileOriginalName(data.name || "");
     setProfileBirthDate(data.birth_date || "");
@@ -3281,18 +3295,12 @@ function App() {
     const loadedPhotos = await loadPhotos(userId);
     const hasPhoto = Array.isArray(loadedPhotos) && loadedPhotos.length > 0;
     const hasMainProfileData = Boolean(
-      data.name &&
-      data.gender &&
-      data.sexuality &&
-      data.position &&
-      data.availability &&
-      data.education &&
-      Array.isArray(data.intention) &&
-      data.intention.length > 0
+      data.name && data.birth_date && data.gender && data.sexuality &&
+      data.position && data.availability && data.education &&
+      Array.isArray(data.intention) && data.intention.length > 0
     );
 
-    // Ao retornar ao site, abrir o próprio perfil em modo de visualização.
-    // A edição deve ser iniciada somente pela ação explícita do usuário.
+    // O cadastro é curto. Os demais dados são preenchidos depois, no próprio perfil.
     setProfileOnboarding(false);
     setProfileEditMode(false);
     setScreen("profile");
@@ -4773,19 +4781,23 @@ function App() {
     setDiscoveryLoading(true);
 
     try {
+      if (!hasCenter) {
+        throw new Error("Sua localização não está disponível. Atualize sua localização para ordenar os perfis por proximidade.");
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user?.id) throw new Error("Usuário não encontrado.");
 
       const blockedIds = await getBlockedUserIds(user.id);
 
-      // Usar a RPC existente como fonte principal para respeitar o raio real de 50 km
-      // e as regras de visibilidade já configuradas no Supabase.
+      // Usar a RPC existente como fonte principal, sem limitar a descoberta a um raio curto,
+      // respeitando as regras de visibilidade já configuradas no Supabase.
       const { data: nearbyData, error: nearbyError } = await supabase.rpc(
         "get_nearby_profiles",
         {
           user_lat: Number(latitude),
           user_lng: Number(longitude),
-          max_distance_km: 50,
+          // 20.050 km cobre praticamente qualquer distância possível na superfície terrestre.
+          max_distance_km: 20050,
         }
       );
       if (nearbyError) throw nearbyError;
@@ -4798,18 +4810,15 @@ function App() {
         const age = calculateAge(profile.birth_date);
         if (!Number.isInteger(age) || age < 18) return false;
 
-        // O perfil sai do Discovery após 24 horas sem atividade.
-        // Isso só controla a exibição; não apaga nem altera dados no Supabase.
+        // Perfis sem last_active_at continuam elegíveis; quando há timestamp,
+        // perfis inativos há mais de 24h ficam fora da descoberta.
         const lastActiveAt = profile.last_active_at
           ? new Date(profile.last_active_at).getTime()
-          : NaN;
-        if (Number.isFinite(lastActiveAt)) {
+          : null;
+        if (lastActiveAt !== null && Number.isFinite(lastActiveAt)) {
           const inactiveForMs = now - lastActiveAt;
           if (inactiveForMs > 24 * 60 * 60 * 1000) return false;
           if (inactiveForMs < -24 * 60 * 60 * 1000) return false;
-        } else {
-          // Sem timestamp não dá para confirmar atividade recente.
-          return false;
         }
         return true;
       });
@@ -4858,8 +4867,7 @@ function App() {
           isBoosted: activeBoostIds.has(profile.id),
         }))
         .sort((a, b) => {
-          // Primeiro perfis com Boost ativo; dentro de cada grupo, menor distância primeiro.
-          if (a.isBoosted !== b.isBoosted) return a.isBoosted ? -1 : 1;
+          // A ordem principal do Discovery é sempre da menor para a maior distância.
           const aDistance = Number.isFinite(Number(a.distance_km)) ? Number(a.distance_km) : Number.POSITIVE_INFINITY;
           const bDistance = Number.isFinite(Number(b.distance_km)) ? Number(b.distance_km) : Number.POSITIVE_INFINITY;
           return aDistance - bDistance;
@@ -5820,6 +5828,7 @@ function App() {
 
   async function refreshDiscoveryFromTab() {
     setMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
     try {
       let latitude = userLocation.latitude;
       let longitude = userLocation.longitude;
@@ -5830,11 +5839,15 @@ function App() {
         longitude = data?.longitude ?? null;
         if (latitude != null && longitude != null) setUserLocation({ latitude: Number(latitude), longitude: Number(longitude) });
       }
-      if (latitude != null && longitude != null) {
-        await loadNearbyProfiles(Number(latitude), Number(longitude));
+      if (latitude == null || longitude == null) {
+        throw new Error("Ative a localização para ordenar os perfis por proximidade.");
       }
+      await loadNearbyProfiles(Number(latitude), Number(longitude));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      showToast({ title: "DISCOVERY ATUALIZADO", body: "Os perfis foram reorganizados por proximidade.", duration: 2200 });
     } catch (error) {
       console.error("ERRO AO ATUALIZAR DISCOVERY PELA NAVEGAÇÃO:", error);
+      setMessage(error?.message || "Não foi possível atualizar o Discovery.");
     }
   }
 
@@ -7104,6 +7117,12 @@ function App() {
     }
 
     const hydratedMessages = await hydrateChatMessages(data || []);
+    const privateShareIds = hydratedMessages.filter((item) => item.message_type === "private_album" && item.media_url).map((item) => item.media_url);
+    if (privateShareIds.length) {
+      const { data: shares } = await supabase.from("moon_private_album_shares").select("id, moon_private_albums(name, moon_private_album_media(id))").in("id", privateShareIds);
+      const shareMap = new Map((shares || []).map((share) => [share.id, share]));
+      hydratedMessages.forEach((item) => { const share = shareMap.get(item.media_url); if (share) { item.private_album_name = share.moon_private_albums?.name; item.private_album_count = share.moon_private_albums?.moon_private_album_media?.length || 0; } });
+    }
 
     const firstUnreadMessage = (hydratedMessages || []).find(
       (message) =>
@@ -8500,6 +8519,143 @@ function App() {
     chatMediaInputRef.current?.click();
   }
 
+  async function loadPrivateAlbums() {
+    if (!currentUserId) return;
+    setPrivateAlbumLoading(true);
+    try {
+      const { data, error } = await supabase.from("moon_private_albums").select("*, moon_private_album_media(id, storage_path, media_type, file_name, created_at)").eq("owner_id", currentUserId).order("created_at", { ascending: false });
+      if (error) throw error;
+      const albumsWithPreviews = await Promise.all((data || []).map(async (album) => {
+        const mediaWithUrls = await Promise.all((album.moon_private_album_media || []).map(async (item) => {
+          const { data: signed, error: signedError } = await supabase.storage.from("moon-private").createSignedUrl(item.storage_path, 60 * 10);
+          if (signedError) console.warn("Não foi possível gerar prévia da mídia Private:", signedError);
+          return { ...item, preview_url: signed?.signedUrl || null };
+        }));
+        return { ...album, moon_private_album_media: mediaWithUrls };
+      }));
+      setPrivateAlbums(albumsWithPreviews);
+    } catch (error) {
+      console.error("ERRO AO CARREGAR MOON PRIVATE:", error);
+      setMessage("Não foi possível carregar seus álbuns. Verifique a configuração do MOON Private no Supabase.");
+    } finally { setPrivateAlbumLoading(false); }
+  }
+
+  async function openPrivateVault() {
+    setPrivateVaultOpen(true);
+    setPrivateAlbumFiles([]);
+    setPrivateAlbumName("");
+    setPrivateAlbumEditing(null);
+    setPrivateAlbumRemovedMedia([]);
+    await loadPrivateAlbums();
+  }
+
+  function startEditingPrivateAlbum(album) {
+    setPrivateAlbumEditing(album);
+    setPrivateAlbumName(album.name || "");
+    setPrivateAlbumFiles([]);
+    setPrivateAlbumRemovedMedia([]);
+  }
+
+  function cancelEditingPrivateAlbum() {
+    setPrivateAlbumEditing(null);
+    setPrivateAlbumName("");
+    setPrivateAlbumFiles([]);
+    setPrivateAlbumRemovedMedia([]);
+  }
+
+  async function uploadPrivateAlbumFiles(albumId, files) {
+    const rows = [];
+    for (const file of files) {
+      const isImage = file.type.startsWith("image/");
+      const isVideo = file.type.startsWith("video/");
+      if (!isImage && !isVideo) continue;
+      if (file.size > (isVideo ? 50 : 15) * 1024 * 1024) throw new Error(`${file.name}: limite de ${isVideo ? "50 MB" : "15 MB"} excedido.`);
+      const ext = file.name.split(".").pop()?.toLowerCase() || (isVideo ? "mp4" : "jpg");
+      const path = `${currentUserId}/${albumId}/${crypto.randomUUID()}.${ext}`;
+      const { error: uploadError } = await supabase.storage.from("moon-private").upload(path, file, { contentType: file.type, upsert: false });
+      if (uploadError) throw uploadError;
+      rows.push({ album_id: albumId, owner_id: currentUserId, storage_path: path, media_type: isVideo ? "video" : "image", file_name: file.name });
+    }
+    if (rows.length) {
+      const { error } = await supabase.from("moon_private_album_media").insert(rows);
+      if (error) throw error;
+    }
+  }
+
+  async function savePrivateAlbum() {
+    if (!currentUserId || !privateAlbumName.trim() || (!privateAlbumFiles.length && !privateAlbumEditing)) {
+      setMessage("Dê um nome ao álbum e selecione pelo menos uma foto ou vídeo."); return;
+    }
+    if (!privateAlbumEditing && privateAlbums.length >= 3) { setMessage("Você já atingiu o limite de 3 álbuns Private."); return; }
+    setPrivateAlbumSaving(true);
+    try {
+      let albumId = privateAlbumEditing?.id;
+      if (privateAlbumEditing) {
+        const { error } = await supabase.from("moon_private_albums").update({ name: privateAlbumName.trim(), updated_at: new Date().toISOString() }).eq("id", albumId).eq("owner_id", currentUserId);
+        if (error) throw error;
+        const removed = (privateAlbumEditing.moon_private_album_media || []).filter((item) => privateAlbumRemovedMedia.includes(item.id));
+        if (removed.length) {
+          const { data: deletedRows, error: deleteError } = await supabase.from("moon_private_album_media").delete().in("id", removed.map((item) => item.id)).eq("album_id", albumId).eq("owner_id", currentUserId).select("id, storage_path");
+          if (deleteError) throw deleteError;
+          if (!deletedRows || deletedRows.length !== removed.length) throw new Error("Não foi possível remover todas as mídias. Verifique as permissões de exclusão no Supabase.");
+          const paths = deletedRows.map((item) => item.storage_path).filter(Boolean);
+          if (paths.length) {
+            const { error: storageError } = await supabase.storage.from("moon-private").remove(paths);
+            if (storageError) console.warn("Mídia removida do álbum, mas houve falha ao limpar o arquivo do Storage:", storageError);
+          }
+        }
+      } else {
+        const { data: album, error } = await supabase.from("moon_private_albums").insert({ owner_id: currentUserId, name: privateAlbumName.trim() }).select("*").single();
+        if (error) throw error;
+        albumId = album.id;
+      }
+      if (privateAlbumFiles.length) await uploadPrivateAlbumFiles(albumId, privateAlbumFiles);
+      setPrivateAlbumName(""); setPrivateAlbumFiles([]); setPrivateAlbumEditing(null); setPrivateAlbumRemovedMedia([]);
+      await loadPrivateAlbums();
+      showToast({ title: privateAlbumEditing ? "Álbum atualizado" : "Álbum criado", body: privateAlbumEditing ? "Suas alterações foram salvas." : "Seu álbum está guardado no MOON Private." });
+    } catch (error) {
+      console.error("ERRO AO SALVAR ÁLBUM PRIVATE:", error);
+      setMessage(error.message || "Não foi possível salvar o álbum.");
+    } finally { setPrivateAlbumSaving(false); }
+  }
+
+  async function sendPrivateAlbum(album) {
+    if (!chatTarget?.id || !currentUserId || chatConversation?.ended_by_interest_at) return;
+    if (!(await ensureChatInteractionAllowed())) return;
+    setPrivateAlbumSaving(true);
+    try {
+      const activeConversation = await ensureChatConversationExists();
+      const { data: share, error: shareError } = await supabase.from("moon_private_album_shares").insert({ album_id: album.id, conversation_id: activeConversation.id, sender_id: currentUserId, recipient_id: chatTarget.id }).select("id").single();
+      if (shareError) throw shareError;
+      const { data: insertedMessage, error } = await supabase.from("messages").insert({ conversation_id: activeConversation.id, sender_id: currentUserId, content: `Álbum Private: ${album.name}`, message_type: "private_album", media_url: share.id }).select("*").single();
+      if (error) { await supabase.from("moon_private_album_shares").delete().eq("id", share.id); throw error; }
+      if (insertedMessage?.id) await triggerMoonPush("message", insertedMessage.id);
+      setChatMessages((current) => [...current, { ...insertedMessage, private_album_name: album.name, private_album_count: album.moon_private_album_media?.length || 0 }]);
+      setPrivateVaultOpen(false);
+      showToast({ title: "Álbum enviado", body: "Seu álbum foi compartilhado nesta conversa." });
+    } catch (error) {
+      console.error("ERRO AO COMPARTILHAR ÁLBUM:", error);
+      setMessage(error.message || "Não foi possível compartilhar este álbum.");
+    } finally { setPrivateAlbumSaving(false); }
+  }
+
+  async function openSharedPrivateAlbum(chatMessage) {
+    setPrivateAlbumViewerLoading(true); setPrivateAlbumViewer({ name: chatMessage.private_album_name || (chatMessage.content || "Álbum Private").replace("Álbum Private: ", "") });
+    try {
+      const { data: share, error: shareError } = await supabase.from("moon_private_album_shares").select("id, album_id, sender_id, recipient_id, moon_private_albums(id, name, moon_private_album_media(id, storage_path, media_type))").eq("id", chatMessage.media_url).single();
+      if (shareError) throw shareError;
+      if (share.sender_id !== currentUserId && share.recipient_id !== currentUserId) throw new Error("Você não tem acesso a este álbum.");
+      const media = share.moon_private_albums?.moon_private_album_media || [];
+      const urls = await Promise.all(media.map(async (item) => {
+        const { data, error } = await supabase.storage.from("moon-private").createSignedUrl(item.storage_path, 60 * 10);
+        if (error) throw error;
+        return { ...item, url: data.signedUrl };
+      }));
+      setPrivateAlbumViewer({ name: share.moon_private_albums?.name || "Álbum Private" }); setPrivateAlbumViewerUrls(urls);
+    } catch (error) { console.error("ERRO AO ABRIR ÁLBUM PRIVATE:", error); setMessage(error.message || "Não foi possível abrir este álbum."); setPrivateAlbumViewer(null); }
+    finally { setPrivateAlbumViewerLoading(false); }
+  }
+
   async function handleChatMediaChange(event) {
     const file = event.target.files?.[0];
     const mode = chatMediaMode;
@@ -9132,112 +9288,76 @@ function App() {
     }
   }
 
-  async function handleSubmit(
-    event
-  ) {
+  async function handleSubmit(event) {
     event.preventDefault();
-
     setMessage("");
 
-    if (signupLocation?.latitude == null || signupLocation?.longitude == null) {
-      setMessage("Ative sua localização antes de criar a conta.");
-      setScreen("registerLocation");
-      return;
-    }
-
-    if (!form.terms) {
-      setMessage(
-        "Aceite os Termos e a Política de Privacidade."
-      );
-
-      return;
-    }
-
-    const normalizedName = form.name.trim();
+    const normalizedName = (form.name || "").trim();
+    const normalizedEmail = (form.email || "").trim().toLowerCase();
 
     if (!normalizedName) {
-      setMessage("Informe seu nome.");
+      setMessage("Escolha um nome de usuário.");
       return;
     }
-
     if (normalizedName.length > 8) {
-      setMessage("O nome pode ter no máximo 8 caracteres.");
+      setMessage("O nome de usuário pode ter no máximo 8 caracteres.");
+      return;
+    }
+    if (!normalizedEmail) {
+      setMessage("Informe seu e-mail.");
+      return;
+    }
+    if (!form.password || form.password.length < 6) {
+      setMessage("A senha deve ter pelo menos 6 caracteres.");
+      return;
+    }
+    if (!form.terms) {
+      setMessage("Aceite os Termos e a Política de Privacidade.");
       return;
     }
 
     setLoading(true);
-
     try {
-      const {
-        data,
-        error,
-      } =
-        await supabase.auth
-          .signUp({
-            email:
-              form.email,
-            password:
-              form.password,
-          });
-
-      if (error) {
-        throw error;
-      }
-
-      if (!data.user) {
-        throw new Error(
-          "Não foi possível criar a conta."
-        );
-      }
-
-      const {
-        error:
-          profileError,
-      } =
-        await supabase
-          .from("profiles")
-          .insert({
-            id: data.user.id,
-            name: form.name.trim(),
-            birth_date:
-              form.birthDate,
-            latitude: signupLocation.latitude,
-            longitude: signupLocation.longitude,
-            last_active_at: new Date().toISOString(),
-            instagram_username: (form.instagram_username || "").trim().replace(/^@+/, ""),
-          });
-
-      if (profileError) {
-        throw profileError;
-      }
-
-      if (signupAccountType === "organizer") {
-        try { window.localStorage.setItem("moon_organizer_onboarding_pending", "true"); } catch {}
-      }
-
-      setMessage("");
-      setScreen("verification");
-      setSignupLocation(null);
-
-      setForm({
-        name: "",
-        birthDate: "",
-        email: "",
-        password: "",
-        instagram_username: "",
-        terms: false,
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password: form.password,
       });
+      if (error) throw error;
+      if (!data.user) throw new Error("Não foi possível criar a conta.");
 
+      const { error: profileError } = await supabase.from("profiles").insert({
+        id: data.user.id,
+        name: normalizedName,
+        last_active_at: new Date().toISOString(),
+      });
+      if (profileError) throw profileError;
+
+      setCurrentUserId(data.user.id);
+      setProfileDisplayName(normalizedName);
+      setProfileOriginalName(normalizedName);
+      setProfileBirthDate("");
+      setProfileOnboarding(false);
+      setProfileEditMode(false);
+      setForm({ name: "", birthDate: "", email: "", password: "", instagram_username: "", terms: false });
+      setScreen("profile");
+      setShowAccountWelcomePanel(true);
+      showToast({
+        title: "BEM-VINDO À MOON",
+        body: "Sua conta está criada. Agora você pode personalizar seu perfil.",
+        duration: 5200,
+      });
+      await loadProfile(data.user.id);
+      setTimeout(() => {
+        showToast({
+          title: "ATIVE AS NOTIFICAÇÕES",
+          body: "Receba avisos de mensagens, curtidas e novas conexões.",
+          duration: 5200,
+        });
+      }, 1800);
     } catch (error) {
-      console.error(
-        "ERRO NO CADASTRO:",
-        error
-      );
-
-      setMessage(
-        error.message ||
-        "Não foi possível criar sua conta."
-      );
+      console.error("ERRO NO CADASTRO:", error);
+      setMessage(error.message || "Não foi possível criar sua conta.");
+      showToast({ title: "NÃO FOI POSSÍVEL CRIAR A CONTA", body: error.message || "Confira os dados e tente novamente." });
     } finally {
       setLoading(false);
     }
@@ -10105,7 +10225,7 @@ const filteredConversations = conversations
           style={{
             margin: "0 0 24px",
             textAlign: "center",
-            color: "#77736b",
+            color: "#f4ead7",
             fontSize: "10px",
             lineHeight: "1.6",
           }}
@@ -10154,7 +10274,7 @@ const filteredConversations = conversations
 
               <div
                 style={{
-                  color: "#aaa59b",
+                  color: "#f4ead7",
                   fontSize: "10px",
                   lineHeight: "1.55",
                   paddingTop: "3px",
@@ -10189,6 +10309,10 @@ const filteredConversations = conversations
   return (
     <>
       <style>{`
+        .moon-app button { border-radius: 14px !important; }
+        .moon-app .home-buttons button,
+        .moon-app .form-screen form > button[type="submit"] { border-radius: 999px !important; }
+        .moon-app button:focus-visible { outline: 1px solid #c9b58a; outline-offset: 3px; }
         @keyframes moonAppEnter {
           from {
             opacity: 0;
@@ -10266,7 +10390,7 @@ const filteredConversations = conversations
             <h2 id="moon-rating-title" style={{ margin: "0 12px 8px", fontSize: "19px", letterSpacing: ".2px", fontWeight: 600 }}>
               Como está sendo sua experiência?
             </h2>
-            <p style={{ margin: "0 0 22px", color: "#a39d92", fontSize: "13px", lineHeight: 1.6 }}>
+            <p style={{ margin: "0 0 22px", color: "#f4ead7", fontSize: "13px", lineHeight: 1.6 }}>
               Sua opinião ajuda a MOON a evoluir.
             </p>
             <div style={{ display: "flex", justifyContent: "center", gap: "8px", marginBottom: "10px" }}>
@@ -10279,7 +10403,7 @@ const filteredConversations = conversations
                   }}>★</button>
               ))}
             </div>
-            <div style={{ minHeight: "18px", marginBottom: ratingStars > 0 && ratingStars <= 3 ? "10px" : "18px", color: "#a39d92", fontSize: "11px" }}>
+            <div style={{ minHeight: "18px", marginBottom: ratingStars > 0 && ratingStars <= 3 ? "10px" : "18px", color: "#f4ead7", fontSize: "11px" }}>
               {ratingStars ? `${ratingStars} ${ratingStars === 1 ? "estrela selecionada" : "estrelas selecionadas"}` : "Toque para selecionar sua nota"}
             </div>
             {ratingStars > 0 && ratingStars <= 3 && (
@@ -10300,7 +10424,7 @@ const filteredConversations = conversations
             }}>{ratingSubmitting ? "ENVIANDO..." : "ENVIAR AVALIAÇÃO"}</button>
             <button type="button" onClick={dismissRatingPrompt} style={{
               width: "100%", minHeight: "42px", marginTop: "8px", border: "1px solid #34312b",
-              borderRadius: "12px", background: "transparent", color: "#b5afa3", fontSize: "12px", cursor: "pointer",
+              borderRadius: "12px", background: "transparent", color: "#f4ead7", fontSize: "12px", cursor: "pointer",
             }}>AGORA NÃO</button>
           </div>
         </div>
@@ -10349,7 +10473,7 @@ const filteredConversations = conversations
               <div
                 style={{
                   marginTop: "3px",
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "11px",
                   lineHeight: 1.5,
                 }}
@@ -10370,7 +10494,7 @@ const filteredConversations = conversations
           <p className="moon-tagline">FIND YOUR NIGHT.</p>
           <div style={{ maxWidth: "430px", margin: "45px auto 0", textAlign: "center" }}>
             <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "2px", marginBottom: "12px" }}>VOCÊ TEM 18 ANOS OU MAIS?</p>
-            <p style={{ color: "#77736b", fontSize: "12px", lineHeight: "1.7", marginBottom: "28px" }}>A MOON é destinada exclusivamente a maiores de 18 anos.</p>
+            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", marginBottom: "28px" }}>A MOON é destinada exclusivamente a maiores de 18 anos.</p>
             <div className="home-buttons">
               <button type="button" onClick={() => { setAgeVerified(true); setScreen("home"); setMessage(""); }}>SIM, TENHO 18+</button>
               <button type="button" onClick={() => setMessage("Você precisa ter 18 anos ou mais para entrar na MOON.")}>NÃO TENHO 18</button>
@@ -10462,7 +10586,7 @@ const filteredConversations = conversations
               <p
                 style={{
                   margin: "10px 0 26px",
-                  color: "#8d887e",
+                  color: "#f4ead7",
                   fontSize: "11px",
                   lineHeight: 1.6,
                 }}
@@ -10502,7 +10626,7 @@ const filteredConversations = conversations
                       style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                     />
                   ) : (
-                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#555", fontSize: "9px", letterSpacing: "1px" }}>
+                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#f4ead7", fontSize: "9px", letterSpacing: "1px" }}>
                       SUA FOTO
                     </div>
                   )}
@@ -10531,7 +10655,7 @@ const filteredConversations = conversations
                       style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
                     />
                   ) : (
-                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#555", fontSize: "9px", letterSpacing: "1px" }}>
+                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#f4ead7", fontSize: "9px", letterSpacing: "1px" }}>
                       FOTO
                     </div>
                   )}
@@ -10613,7 +10737,7 @@ const filteredConversations = conversations
 
           <div className="home-buttons">
             <button onClick={() => setScreen("login")}>ENTER</button>
-            <button onClick={() => { setMessage(""); setSignupAccountType("personal"); setScreen("accountType"); }}>CREATE ACCOUNT</button>
+            <button onClick={() => { setMessage(""); setSignupAccountType("personal"); setScreen("register"); }}>CREATE ACCOUNT</button>
           </div>
           <div style={{ margin: "18px auto 0", textAlign: "center" }}>
             <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ padding: "10px 14px", border: "1px solid rgba(201,181,138,.35)", borderRadius: "12px", background: "rgba(201,181,138,.06)", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.2px", cursor: "pointer" }}>＋ ADICIONAR MOON À TELA INICIAL</button>
@@ -10624,8 +10748,8 @@ const filteredConversations = conversations
               <div style={{ textAlign: "center", maxWidth: "760px", margin: "0 auto" }}>
                 <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "15px" }}>SOBRE A MOON</div>
                 <h2 style={{ color: "#f4ead7", fontSize: "clamp(24px, 4vw, 34px)", fontWeight: 400, letterSpacing: "1.5px", lineHeight: 1.25, margin: "0 0 18px" }}>Uma nova forma de se conectar.</h2>
-                <p style={{ color: "#aaa59b", fontSize: "13px", lineHeight: 1.9, margin: 0 }}>A MOON é uma plataforma de relacionamento e conexões criada para aproximar pessoas. Um espaço para conhecer novos perfis, descobrir interesses em comum, iniciar conversas e explorar novas possibilidades.</p>
-                <p style={{ color: "#aaa59b", fontSize: "13px", lineHeight: 1.9, margin: "14px 0 0" }}>A plataforma nasceu em Florianópolis e foi pensada para pessoas gays, bissexuais, trans e queer que desejam conhecer novas pessoas com mais liberdade, controle e segurança.</p>
+                <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: 1.9, margin: 0 }}>A MOON é uma plataforma de relacionamento e conexões criada para aproximar pessoas. Um espaço para conhecer novos perfis, descobrir interesses em comum, iniciar conversas e explorar novas possibilidades.</p>
+                <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: 1.9, margin: "14px 0 0" }}>A plataforma nasceu em Florianópolis e foi pensada para pessoas gays, bissexuais, trans e queer que desejam conhecer novas pessoas com mais liberdade, controle e segurança.</p>
               </div>
             </section>
 
@@ -10644,7 +10768,7 @@ const filteredConversations = conversations
                   <article key={number} style={{ minHeight: "170px", boxSizing: "border-box", padding: "24px", border: "1px solid rgba(201,181,138,0.16)", background: "rgba(255,255,255,0.018)" }}>
                     <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px", marginBottom: "20px" }}>{number}</div>
                     <h3 style={{ color: "#f4ead7", fontSize: "11px", fontWeight: 500, letterSpacing: "1.5px", margin: "0 0 12px" }}>{title}</h3>
-                    <p style={{ color: "#8f8a82", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{text}</p>
+                    <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{text}</p>
                   </article>
                 ))}
               </div>
@@ -10659,7 +10783,7 @@ const filteredConversations = conversations
                 {[
                   "Filtros ilimitados", "Status ativo em tempo real", "Confirmação de leitura", "Indicador de digitação", "Mapa de usuários até 50 km", "Ocultar perfil", "Curtidas e conexões", "Conversas em tempo real", "Verificação de vivacidade", "Bloquear e denunciar",
                 ].map((item) => (
-                  <div key={item} style={{ padding: "16px 18px", border: "1px solid rgba(201,181,138,0.12)", color: "#b4aea4", fontSize: "10px", lineHeight: 1.5 }}>
+                  <div key={item} style={{ padding: "16px 18px", border: "1px solid rgba(201,181,138,0.12)", color: "#f4ead7", fontSize: "10px", lineHeight: 1.5 }}>
                     <span style={{ color: "#c9b58a", marginRight: "9px" }}>+</span>{item}
                   </div>
                 ))}
@@ -10670,8 +10794,8 @@ const filteredConversations = conversations
               <div style={{ border: "1px solid rgba(201,181,138,0.16)", background: "rgba(201,181,138,0.025)", padding: "34px clamp(22px, 5vw, 48px)" }}>
                 <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "14px" }}>SEGURANÇA</div>
                 <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.2px", margin: "0 0 16px" }}>Sua segurança vem primeiro.</h2>
-                <p style={{ color: "#9e988f", fontSize: "12px", lineHeight: 1.8, margin: "0 0 14px" }}>A MOON oferece recursos para que você tenha mais controle sobre sua experiência, incluindo ocultar perfis, bloquear usuários e denunciar comportamentos inadequados.</p>
-                <p style={{ color: "#9e988f", fontSize: "12px", lineHeight: 1.8, margin: 0 }}>A plataforma é destinada exclusivamente a maiores de 18 anos e conta com verificação de vivacidade para ajudar a confirmar a presença de uma pessoa real por trás do perfil.</p>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, margin: "0 0 14px" }}>A MOON oferece recursos para que você tenha mais controle sobre sua experiência, incluindo ocultar perfis, bloquear usuários e denunciar comportamentos inadequados.</p>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, margin: 0 }}>A plataforma é destinada exclusivamente a maiores de 18 anos e conta com verificação de vivacidade para ajudar a confirmar a presença de uma pessoa real por trás do perfil.</p>
               </div>
             </section>
 
@@ -10691,7 +10815,7 @@ const filteredConversations = conversations
                 ].map(([question, answer]) => (
                   <div key={question} style={{ padding: "20px", border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.012)" }}>
                     <div style={{ color: "#f4ead7", fontSize: "10px", fontWeight: 500, letterSpacing: "1.2px", marginBottom: "9px" }}>{question}</div>
-                    <p style={{ color: "#89847c", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{answer}</p>
+                    <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{answer}</p>
                   </div>
                 ))}
               </div>
@@ -10701,7 +10825,7 @@ const filteredConversations = conversations
               <div style={{ textAlign: "center", padding: "42px 24px", border: "1px solid rgba(201,181,138,0.22)", background: "radial-gradient(circle at center, rgba(201,181,138,0.08), rgba(0,0,0,0) 65%)" }}>
                 <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "4px", marginBottom: "14px" }}>LANÇAMENTO</div>
                 <div style={{ color: "#f4ead7", fontSize: "clamp(28px, 6vw, 44px)", fontWeight: 400, letterSpacing: "5px" }}>10.10.2026</div>
-                <p style={{ color: "#8f8a82", fontSize: "11px", letterSpacing: "1.5px", margin: "16px 0 0" }}>A MOON ESTÁ CHEGANDO.</p>
+                <p style={{ color: "#f4ead7", fontSize: "11px", letterSpacing: "1.5px", margin: "16px 0 0" }}>A MOON ESTÁ CHEGANDO.</p>
               </div>
             </section>
 
@@ -10795,7 +10919,7 @@ const filteredConversations = conversations
             {locationLoading ? "OBTENDO LOCALIZAÇÃO..." : "PERMITIR LOCALIZAÇÃO"}
           </button>
 
-          <p style={{ maxWidth: "360px", color: "#77736b", fontSize: "10px", lineHeight: 1.7, marginTop: "16px" }}>
+          <p style={{ maxWidth: "360px", color: "#f4ead7", fontSize: "10px", lineHeight: 1.7, marginTop: "16px" }}>
             A permissão será solicitada pelo navegador. É necessário permitir e obter a localização para continuar o cadastro.
           </p>
 
@@ -10818,7 +10942,7 @@ const filteredConversations = conversations
               marginTop: "20px",
               border: "none",
               background: "transparent",
-              color: "#aaa59b",
+              color: "#f4ead7",
               fontSize: "10px",
               letterSpacing: "1px",
               cursor: "pointer",
@@ -10837,11 +10961,11 @@ const filteredConversations = conversations
           <p className="form-subtitle">Escolha sua modalidade para continuar.</p>
           <button type="button" onClick={() => { setSignupAccountType("personal"); setMessage(""); setScreen("registerLocation"); }} style={{ width: "100%", textAlign: "left", marginTop: "16px", padding: "20px", border: "1px solid #292929", borderRadius: "14px", background: "#0b0b0b", color: "#f4ead7", cursor: "pointer" }}>
             <strong style={{ display: "block", fontSize: "13px", letterSpacing: "1px" }}>QUERO CONHECER PESSOAS</strong>
-            <span style={{ display: "block", marginTop: "8px", color: "#8f8a82", fontSize: "11px", lineHeight: 1.6 }}>Crie seu perfil pessoal e aproveite as conexões da MOON.</span>
+            <span style={{ display: "block", marginTop: "8px", color: "#f4ead7", fontSize: "11px", lineHeight: 1.6 }}>Crie seu perfil pessoal e aproveite as conexões da MOON.</span>
           </button>
           <button type="button" onClick={() => { setSignupAccountType("organizer"); setMessage(""); setScreen("registerLocation"); }} style={{ width: "100%", textAlign: "left", marginTop: "12px", padding: "20px", border: "1px solid rgba(201,181,138,.5)", borderRadius: "14px", background: "linear-gradient(145deg, rgba(201,181,138,.10), #0b0b0b)", color: "#f4ead7", cursor: "pointer" }}>
             <strong style={{ display: "block", color: "#c9b58a", fontSize: "13px", letterSpacing: "1px" }}>SOU ORGANIZADOR DE EVENTOS</strong>
-            <span style={{ display: "block", marginTop: "8px", color: "#8f8a82", fontSize: "11px", lineHeight: 1.6 }}>Para promoters, produtores, baladas, casas noturnas e estabelecimentos.</span>
+            <span style={{ display: "block", marginTop: "8px", color: "#f4ead7", fontSize: "11px", lineHeight: 1.6 }}>Para promoters, produtores, baladas, casas noturnas e estabelecimentos.</span>
             <span style={{ display: "block", marginTop: "12px", color: "#c9b58a", fontSize: "11px", fontWeight: 700 }}>R$ 19,90/mês · eventos ilimitados</span>
           </button>
         </section>
@@ -10850,178 +10974,57 @@ const filteredConversations = conversations
       {/* CADASTRO */}
 
       {screen === "register" && (
-        <section className="form-screen">
-
-          <button
-            className="back-button"
-            onClick={() => {
-              setScreen(
-                "home"
-              );
-
-              setMessage("");
-            }}
-          >
-            VOLTAR
-          </button>
-
-
-          <div className="moon-logo">
-            MOON
-          </div>
-
-          <h1>
-            Criar conta
-          </h1>
-
-          <p className="form-subtitle">
-            Encontre pessoas. Faça conexões.
-            Viva do seu jeito.
-          </p>
-
-          <form
-            onSubmit={
-              handleSubmit
-            }
-          >
-
-            <div style={{ marginBottom: "18px" }}>
-              <input
-                type="text"
-                name="name"
-                placeholder="Nome ou apelido"
-                value={
-                  form.name
-                }
-                onChange={
-                  handleChange
-                }
-                maxLength={8}
-                required
-              />
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginTop: "7px",
-                  padding: "0 2px",
-                }}
-              >
-                <span
-                  style={{
-                    color: "#77736b",
-                    fontSize: "9px",
-                    letterSpacing: "0.2px",
-                  }}
-                >
-                  Seu nome pode ter no máximo 8 caracteres.
-                </span>
-                <span
-                  style={{
-                    color: form.name.length >= 8 ? "#c9b58a" : "#77736b",
-                    fontSize: "9px",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {form.name.length}/8
-                </span>
-              </div>
-            </div>
-
+        <section className="form-screen" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", padding: "32px 22px" }}>
+          <button className="back-button" type="button" onClick={() => { setScreen("home"); setMessage(""); }}>VOLTAR</button>
+          <div className="moon-logo">MOON</div>
+          <h1>Criar conta</h1>
+          <p className="form-subtitle">Entre na MOON. O resto você completa no seu perfil.</p>
+          <form onSubmit={handleSubmit} style={{ width: "100%", maxWidth: "430px", margin: "0 auto", display: "grid", gap: "13px" }}>
             <input
-              type="date"
-              name="birthDate"
-              value={
-                form.birthDate
-              }
-              onChange={
-                handleChange
-              }
+              type="text"
+              name="name"
+              placeholder="Nome de usuário"
+              value={form.name}
+              onChange={handleChange}
+              maxLength={8}
+              autoComplete="nickname"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
+              style={{ borderRadius: "16px", minHeight: "52px" }}
             />
-
             <input
               type="email"
               name="email"
               placeholder="E-mail"
-              value={
-                form.email
-              }
-              onChange={
-                handleChange
-              }
+              value={form.email}
+              onChange={handleChange}
+              autoComplete="email"
               required
+              style={{ borderRadius: "16px", minHeight: "52px" }}
             />
-
             <input
               type="password"
               name="password"
               placeholder="Senha"
-              value={
-                form.password
-              }
-              onChange={
-                handleChange
-              }
-              minLength="6"
-              required
-            />
-
-            <input
-              type="text"
-              name="instagram_username"
-              placeholder="@instagram (opcional)"
-              value={form.instagram_username}
+              value={form.password}
               onChange={handleChange}
-              maxLength={40}
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
+              minLength={6}
+              autoComplete="new-password"
+              required
+              style={{ borderRadius: "16px", minHeight: "52px" }}
             />
-
-            <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ width: "100%", margin: "4px 0 18px", padding: "12px 14px", border: "1px solid rgba(201,181,138,.28)", borderRadius: "12px", background: "rgba(201,181,138,.045)", color: "#c9b58a", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>📲 COMO ADICIONAR A MOON À TELA INICIAL</button>
-
-            <label className="terms">
-
-              <input
-                type="checkbox"
-                name="terms"
-                checked={
-                  form.terms
-                }
-                onChange={
-                  handleChange
-                }
-              />
-
-              <span>
-                Eu concordo com os Termos
-                e a Política de Privacidade.
-              </span>
-
+            <label className="terms" style={{ margin: "6px 0 4px", alignItems: "center" }}>
+              <input type="checkbox" name="terms" checked={form.terms} onChange={handleChange} />
+              <span>Eu concordo com os Termos e a Política de Privacidade.</span>
             </label>
-
-            <button
-              type="submit"
-              disabled={
-                loading
-              }
-            >
-              {loading
-                ? "CRIANDO..."
-                : "CREATE ACCOUNT"}
+            <button type="submit" disabled={loading} style={{ minHeight: "52px", borderRadius: "999px" }}>
+              {loading ? "CRIANDO CONTA..." : "CRIAR CONTA"}
             </button>
-
           </form>
-
-          {message && (
-            <p className="form-subtitle">
-              {message}
-            </p>
-          )}
-
-
+          {message && <p role="alert" className="form-subtitle" style={{ color: "#d9a7a7", marginTop: "16px" }}>{message}</p>}
+          <p className="form-subtitle" style={{ marginTop: "18px", fontSize: "10px" }}>A MOON é destinada a maiores de 18 anos. A data de nascimento será solicitada na configuração do perfil.</p>
         </section>
       )}
 
@@ -11215,6 +11218,17 @@ const filteredConversations = conversations
 
       {screen === "login" && (
         <section className="form-screen">
+
+          <button
+            className="back-button"
+            type="button"
+            onClick={() => {
+              setScreen("home");
+              setMessage("");
+            }}
+          >
+            VOLTAR
+          </button>
 
           <div className="moon-logo">
             MOON
@@ -11412,7 +11426,7 @@ const filteredConversations = conversations
           </div>
 
           <style>{`
-            .legal-document { color: #aaa59b; font-size: 11px; line-height: 1.85; }
+            .legal-document { color: #f4ead7; font-size: 11px; line-height: 1.85; }
             .legal-document p { margin: 0 0 16px; }
             .legal-document h2 { color: #d6b97d; font-size: 10px; font-weight: 500; letter-spacing: 1.4px; margin: 28px 0 10px; }
             .legal-document strong { color: #d8d0c1; font-weight: 500; }
@@ -11435,7 +11449,7 @@ const filteredConversations = conversations
               padding: "clamp(20px, 4vw, 32px)",
             }}
           >
-            <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "2px", marginBottom: "10px" }}>
+            <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "2px", marginBottom: "10px" }}>
               MOON / {legalPage === "terms" ? "TERMOS DE USO" : legalPage === "privacy" ? "POLÍTICA DE PRIVACIDADE" : "POLÍTICA DE COOKIES"}
             </div>
 
@@ -11443,7 +11457,7 @@ const filteredConversations = conversations
               {legalPage === "terms" ? "Termos de Uso" : legalPage === "privacy" ? "Política de Privacidade" : "Política de Cookies"}
             </h1>
 
-            <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "1px", marginBottom: "26px" }}>
+            <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "1px", marginBottom: "26px" }}>
               ÚLTIMA ATUALIZAÇÃO: 14/09/2026
             </div>
 
@@ -11742,7 +11756,7 @@ const filteredConversations = conversations
                     boxSizing: "border-box",
                   }}
                 />
-                <div style={{ display: "flex", justifyContent: "flex-end", color: "#55524d", fontSize: "9px", letterSpacing: "0.8px" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end", color: "#f4ead7", fontSize: "9px", letterSpacing: "0.8px" }}>
                   {supportForm.subject.length}/120
                 </div>
               </label>
@@ -11778,12 +11792,12 @@ const filteredConversations = conversations
                     fontFamily: "inherit",
                   }}
                 />
-                <div style={{ display: "flex", justifyContent: "flex-end", color: "#55524d", fontSize: "9px", letterSpacing: "0.8px" }}>
+                <div style={{ display: "flex", justifyContent: "flex-end", color: "#f4ead7", fontSize: "9px", letterSpacing: "0.8px" }}>
                   {supportForm.description.length}/3000
                 </div>
               </label>
 
-              <div style={{ marginTop: "4px", padding: "14px", border: "1px solid #242424", background: "#090909", color: "#77736b", fontSize: "10px", lineHeight: "1.6" }}>
+              <div style={{ marginTop: "4px", padding: "14px", border: "1px solid #242424", background: "#090909", color: "#f4ead7", fontSize: "10px", lineHeight: "1.6" }}>
                 Envie apenas informações necessárias para que nossa equipe consiga entender e resolver sua solicitação.
               </div>
 
@@ -11812,7 +11826,7 @@ const filteredConversations = conversations
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "14px", flexWrap: "wrap" }}>
                 <div>
                   <div style={{ color: "#d6b97d", fontSize: "9px", letterSpacing: ".16em" }}>MEUS CHAMADOS</div>
-                  <div style={{ color: "#77736c", fontSize: "10px", marginTop: "5px" }}>Acompanhe suas solicitações e respostas da equipe.</div>
+                  <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "5px" }}>Acompanhe suas solicitações e respostas da equipe.</div>
                 </div>
                 <button
                   type="button"
@@ -11835,9 +11849,9 @@ const filteredConversations = conversations
               </div>
 
               {userSupportLoading && userSupportTickets.length === 0 ? (
-                <div style={{ color: "#77736c", fontSize: "10px", padding: "18px 0" }}>Carregando seus chamados...</div>
+                <div style={{ color: "#f4ead7", fontSize: "10px", padding: "18px 0" }}>Carregando seus chamados...</div>
               ) : userSupportTickets.length === 0 ? (
-                <div style={{ border: "1px solid rgba(255,255,255,.08)", borderRadius: "12px", padding: "22px", color: "#77736c", fontSize: "10px", lineHeight: "1.6" }}>
+                <div style={{ border: "1px solid rgba(255,255,255,.08)", borderRadius: "12px", padding: "22px", color: "#f4ead7", fontSize: "10px", lineHeight: "1.6" }}>
                   Você ainda não abriu nenhum chamado.
                 </div>
               ) : (
@@ -11861,7 +11875,7 @@ const filteredConversations = conversations
                         <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "flex-start", flexWrap: "wrap" }}>
                           <div>
                             <div style={{ color: "#f4ead7", fontSize: "12px", fontWeight: 600 }}>{ticket.subject}</div>
-                            <div style={{ color: "#77736c", fontSize: "9px", marginTop: "6px", letterSpacing: ".08em" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "6px", letterSpacing: ".08em" }}>
                               {categoryLabel} · {ticket.created_at ? new Date(ticket.created_at).toLocaleString("pt-BR") : ""}
                             </div>
                           </div>
@@ -11880,7 +11894,7 @@ const filteredConversations = conversations
                             <div style={{ color: "#e0d9cd", fontSize: "10px", lineHeight: "1.7", whiteSpace: "pre-wrap" }}>{ticket.admin_response}</div>
                           </div>
                         ) : (
-                          <div style={{ marginTop: "10px", color: "#55524d", fontSize: "9px" }}>A equipe ainda não respondeu este chamado.</div>
+                          <div style={{ marginTop: "10px", color: "#f4ead7", fontSize: "9px" }}>A equipe ainda não respondeu este chamado.</div>
                         )}
                       </article>
                     );
@@ -12022,7 +12036,7 @@ const filteredConversations = conversations
                   {adminViewAccessProfiles.map((profile) => (
                     <button key={profile.id} type="button" onClick={() => { setAdminViewAccessSelectedProfile(profile); setAdminViewAccessProfiles([]); setAdminViewAccessSearch(profile.name || ""); }} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.08)", background: "#0d0d0d", color: "#eee", cursor: "pointer", textAlign: "left" }}>
                       <div style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#1b1b1b", display: "flex", alignItems: "center", justifyContent: "center", color: "#d6b97d", fontSize: "12px" }}>{profile.name?.charAt(0)?.toUpperCase() || "P"}</div>
-                      <span style={{ display: "flex", flexDirection: "column", gap: "3px" }}><strong>{profile.name || "Perfil"}</strong><small style={{ color: "#888", fontSize: "9px" }}>{profile.id}</small></span>
+                      <span style={{ display: "flex", flexDirection: "column", gap: "3px" }}><strong>{profile.name || "Perfil"}</strong><small style={{ color: "#f4ead7", fontSize: "9px" }}>{profile.id}</small></span>
                     </button>
                   ))}
                 </div>
@@ -12041,8 +12055,8 @@ const filteredConversations = conversations
                     const active = access.access_type === "permanent" || (access.expires_at && new Date(access.expires_at).getTime() > Date.now());
                     return <article key={access.id} style={{ padding: "14px", borderRadius: "12px", border: "1px solid rgba(255,255,255,.09)", background: "rgba(255,255,255,.02)" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
-                        <div><strong>{access.user_name || access.user_id}</strong><div style={{ color: "#777", fontSize: "9px", marginTop: "5px" }}>{access.access_type === "permanent" ? "Permanente" : access.expires_at ? `Até ${new Date(access.expires_at).toLocaleString("pt-BR")}` : "30 dias"}</div></div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}><span style={{ color: active ? "#d6b97d" : "#777", fontSize: "9px", letterSpacing: ".1em" }}>{active ? "ATIVO" : "EXPIRADO"}</span>{active && <button type="button" onClick={() => revokeAdminViewAccess(access.user_id)} style={{ padding: "8px 12px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.12)", background: "transparent", color: "#aaa", fontSize: "8px", cursor: "pointer" }}>REVOGAR</button>}</div>
+                        <div><strong>{access.user_name || access.user_id}</strong><div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "5px" }}>{access.access_type === "permanent" ? "Permanente" : access.expires_at ? `Até ${new Date(access.expires_at).toLocaleString("pt-BR")}` : "30 dias"}</div></div>
+                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}><span style={{ color: active ? "#d6b97d" : "#777", fontSize: "9px", letterSpacing: ".1em" }}>{active ? "ATIVO" : "EXPIRADO"}</span>{active && <button type="button" onClick={() => revokeAdminViewAccess(access.user_id)} style={{ padding: "8px 12px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.12)", background: "transparent", color: "#f4ead7", fontSize: "8px", cursor: "pointer" }}>REVOGAR</button>}</div>
                       </div>
                     </article>;
                   })}
@@ -12069,7 +12083,7 @@ const filteredConversations = conversations
                   {adminBoostProfiles.map((profile) => (
                     <button key={profile.id} type="button" onClick={() => { setAdminBoostSelectedProfile(profile); setAdminBoostProfiles([]); setAdminBoostSearch(profile.name || ""); }} style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.08)", background: "#0d0d0d", color: "#eee", cursor: "pointer", textAlign: "left" }}>
                       <div style={{ width: "34px", height: "34px", borderRadius: "50%", background: "#1b1b1b", display: "flex", alignItems: "center", justifyContent: "center", color: "#d6b97d", fontSize: "12px" }}>{profile.name?.charAt(0)?.toUpperCase() || "P"}</div>
-                      <span style={{ display: "flex", flexDirection: "column", gap: "3px" }}><strong>{profile.name || "Perfil"}</strong><small style={{ color: "#888", fontSize: "9px" }}>{profile.id}</small></span>
+                      <span style={{ display: "flex", flexDirection: "column", gap: "3px" }}><strong>{profile.name || "Perfil"}</strong><small style={{ color: "#f4ead7", fontSize: "9px" }}>{profile.id}</small></span>
                     </button>
                   ))}
                 </div>
@@ -12101,11 +12115,11 @@ const filteredConversations = conversations
                       <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center", flexWrap: "wrap" }}>
                         <div>
                           <strong>{boost.profile?.name || boost.user_id}</strong>
-                          <div style={{ color: "#777", fontSize: "9px", marginTop: "5px" }}>Duração: {boost.duration_hours || 24}h{boost.status === "available" ? " • Aguardando ativação do usuário" : boost.expires_at ? ` • Até ${new Date(boost.expires_at).toLocaleString("pt-BR")}` : ""}</div>
+                          <div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "5px" }}>Duração: {boost.duration_hours || 24}h{boost.status === "available" ? " • Aguardando ativação do usuário" : boost.expires_at ? ` • Até ${new Date(boost.expires_at).toLocaleString("pt-BR")}` : ""}</div>
                         </div>
                         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                           <span style={{ color: statusColor, fontSize: "9px", letterSpacing: ".1em" }}>{statusLabel}</span>
-                          {(boost.status === "available" || activeNow) && <button type="button" onClick={() => deactivateAdminBoost(boost.id)} style={{ padding: "8px 12px", borderRadius: "999px", border: "1px solid rgba(255,255,255,.12)", background: "transparent", color: "#aaa", fontSize: "8px", cursor: "pointer" }}>{boost.status === "available" ? "CANCELAR" : "ENCERRAR"}</button>}
+                          {(boost.status === "available" || activeNow) && <button type="button" onClick={() => deactivateAdminBoost(boost.id)} style={{ padding: "8px 12px", borderRadius: "999px", border: "1px solid rgba(255,255,255,.12)", background: "transparent", color: "#f4ead7", fontSize: "8px", cursor: "pointer" }}>{boost.status === "available" ? "CANCELAR" : "ENCERRAR"}</button>}
                         </div>
                       </div>
                     </article>;
@@ -12150,7 +12164,7 @@ const filteredConversations = conversations
                       ["REJEITADOS", rejectedEvents.length, "#d36b5f"],
                     ].map(([label, value, color]) => (
                       <div key={label} style={{ padding: "16px", borderRadius: "12px", border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.02)" }}>
-                        <div style={{ color: "#77736b", fontSize: "8px", letterSpacing: ".14em" }}>{label}</div>
+                        <div style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: ".14em" }}>{label}</div>
                         <div style={{ color, fontSize: "24px", fontWeight: 500, marginTop: "7px" }}>{value}</div>
                       </div>
                     ))}
@@ -12167,23 +12181,23 @@ const filteredConversations = conversations
                         ["destination_url", "LINK", "https://..."],
                       ].map(([field, label, placeholder]) => (
                         <label key={field} style={{ display: "block" }}>
-                          <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>{label}</div>
+                          <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>{label}</div>
                           <input type={field === "starts_at" || field === "ends_at" ? "datetime-local" : "text"} value={adminEventForm[field]} onChange={(event) => setAdminEventForm((current) => ({ ...current, [field]: event.target.value }))} placeholder={placeholder} style={{ width: "100%", boxSizing: "border-box", minHeight: "44px", padding: "10px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px" }} />
                         </label>
                       ))}
                     </div>
                     <label style={{ display: "block", marginTop: "12px" }}>
-                      <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>DESCRIÇÃO</div>
+                      <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>DESCRIÇÃO</div>
                       <textarea value={adminEventForm.description} onChange={(event) => setAdminEventForm((current) => ({ ...current, description: event.target.value }))} rows={5} maxLength={5000} placeholder="Descreva o evento..." style={{ width: "100%", boxSizing: "border-box", resize: "vertical", padding: "11px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px", lineHeight: "1.6" }} />
                     </label>
                     <label style={{ display: "block", marginTop: "12px" }}>
-                      <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>FOTO DO EVENTO</div>
-                      <input type="file" accept="image/*" onChange={(event) => setAdminEventImageFile(event.target.files?.[0] || null)} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#aaa39a", fontSize: "10px" }} />
-                      {adminEventImageFile && <div style={{ color: "#77736b", fontSize: "9px", marginTop: "6px" }}>Selecionada: {adminEventImageFile.name}</div>}
+                      <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>FOTO DO EVENTO</div>
+                      <input type="file" accept="image/*" onChange={(event) => setAdminEventImageFile(event.target.files?.[0] || null)} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", fontSize: "10px" }} />
+                      {adminEventImageFile && <div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "6px" }}>Selecionada: {adminEventImageFile.name}</div>}
                     </label>
-                    <label style={{ display: "flex", alignItems: "center", gap: "9px", marginTop: "13px", color: "#aaa39a", fontSize: "10px", cursor: "pointer" }}><input type="checkbox" checked={adminEventForm.is_active} onChange={(event) => setAdminEventForm((current) => ({ ...current, is_active: event.target.checked }))} /> PUBLICAR EVENTO</label>
+                    <label style={{ display: "flex", alignItems: "center", gap: "9px", marginTop: "13px", color: "#f4ead7", fontSize: "10px", cursor: "pointer" }}><input type="checkbox" checked={adminEventForm.is_active} onChange={(event) => setAdminEventForm((current) => ({ ...current, is_active: event.target.checked }))} /> PUBLICAR EVENTO</label>
                     <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "16px" }}>
-                      <button type="button" onClick={resetAdminEventForm} disabled={adminEventSaving} style={{ padding: "10px 16px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.10)", background: "transparent", color: "#8a857c", fontSize: "8px", letterSpacing: ".12em", cursor: "pointer" }}>LIMPAR</button>
+                      <button type="button" onClick={resetAdminEventForm} disabled={adminEventSaving} style={{ padding: "10px 16px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.10)", background: "transparent", color: "#f4ead7", fontSize: "8px", letterSpacing: ".12em", cursor: "pointer" }}>LIMPAR</button>
                       <button type="submit" disabled={adminEventSaving} style={{ padding: "10px 18px", borderRadius: "10px", border: "1px solid rgba(214,185,125,.35)", background: "rgba(214,185,125,.07)", color: "#d6b97d", fontSize: "8px", fontWeight: 600, letterSpacing: ".12em", cursor: "pointer", opacity: adminEventSaving ? .55 : 1 }}>{adminEventSaving ? "PUBLICANDO..." : "PUBLICAR EVENTO"}</button>
                     </div>
                   </form>
@@ -12191,7 +12205,7 @@ const filteredConversations = conversations
                   <div style={{ marginBottom: "22px" }}>
                     <div className="moon-eyebrow" style={{ marginBottom: "12px" }}>AGUARDANDO APROVAÇÃO</div>
                     {adminEventsLoading ? <MoonSkeleton rows={3} /> : pendingEvents.length === 0 ? (
-                      <div style={{ padding: "22px", borderRadius: "12px", border: "1px solid rgba(255,255,255,.07)", background: "rgba(255,255,255,.015)", color: "#77736b", fontSize: "10px" }}>Nenhum evento aguardando aprovação.</div>
+                      <div style={{ padding: "22px", borderRadius: "12px", border: "1px solid rgba(255,255,255,.07)", background: "rgba(255,255,255,.015)", color: "#f4ead7", fontSize: "10px" }}>Nenhum evento aguardando aprovação.</div>
                     ) : (
                       <div style={{ display: "grid", gap: "12px" }}>
                         {pendingEvents.map((event) => {
@@ -12204,7 +12218,7 @@ const filteredConversations = conversations
                                   {event.image_url && <img src={event.image_url} alt="" style={{ width: "180px", height: "105px", objectFit: "cover", borderRadius: "9px", display: "block", marginBottom: "12px", border: "1px solid rgba(255,255,255,.08)" }} />}
                                   <div style={{ color: "#f4ead7", fontSize: "17px" }}>{event.title}</div>
                                   <div style={{ color: "#c9b58a", fontSize: "9px", marginTop: "6px" }}>{new Date(event.starts_at).toLocaleString("pt-BR")}{event.location ? ` · ${event.location}` : ""}</div>
-                                  {event.description && <div style={{ color: "#aaa39a", fontSize: "10px", lineHeight: "1.65", marginTop: "9px", whiteSpace: "pre-line" }}>{event.description}</div>}
+                                  {event.description && <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.65", marginTop: "9px", whiteSpace: "pre-line" }}>{event.description}</div>}
                                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "12px" }}>
                                     <span style={{ padding: "6px 8px", borderRadius: "999px", border: "1px solid rgba(214,185,125,.22)", color: "#d6b97d", fontSize: "8px" }}>APROVAÇÃO: PENDENTE</span>
                                     <span style={{ padding: "6px 8px", borderRadius: "999px", border: `1px solid ${paid ? "rgba(155,199,165,.25)" : "rgba(211,107,95,.2)"}`, color: paid ? "#9bc7a5" : "#d36b5f", fontSize: "8px" }}>PAGAMENTO: {paid ? "APROVADO" : (order?.status || "PENDENTE").toUpperCase()}</span>
@@ -12225,7 +12239,7 @@ const filteredConversations = conversations
                   <div>
                     <div className="moon-eyebrow" style={{ marginBottom: "12px" }}>TODOS OS EVENTOS</div>
                     {adminEventsLoading ? <MoonSkeleton rows={4} /> : adminEvents.length === 0 ? (
-                      <div style={{ padding: "30px", textAlign: "center", border: "1px solid #242424", background: "#0b0b0b", color: "#77736b", fontSize: "10px" }}>NENHUM EVENTO CADASTRADO.</div>
+                      <div style={{ padding: "30px", textAlign: "center", border: "1px solid #242424", background: "#0b0b0b", color: "#f4ead7", fontSize: "10px" }}>NENHUM EVENTO CADASTRADO.</div>
                     ) : (
                       <div style={{ display: "grid", gap: "10px" }}>
                         {adminEvents.map((event) => {
@@ -12238,11 +12252,11 @@ const filteredConversations = conversations
                                   {event.image_url && <img src={event.image_url} alt="" style={{ width: "150px", height: "90px", objectFit: "cover", display: "block", marginBottom: "10px", borderRadius: "8px", border: "1px solid rgba(255,255,255,.08)" }} />}
                                   <div style={{ color: "#f4ead7", fontSize: "14px" }}>{event.title}</div>
                                   <div style={{ color: "#c9b58a", fontSize: "9px", marginTop: "5px" }}>{new Date(event.starts_at).toLocaleString("pt-BR")}{event.location ? ` · ${event.location}` : ""}</div>
-                                  {event.description && <div style={{ color: "#8a857c", fontSize: "10px", lineHeight: "1.5", marginTop: "7px", whiteSpace: "pre-line" }}>{event.description}</div>}
+                                  {event.description && <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.5", marginTop: "7px", whiteSpace: "pre-line" }}>{event.description}</div>}
                                   <div style={{ display: "flex", gap: "7px", flexWrap: "wrap", marginTop: "9px" }}>
                                     <span style={{ color: statusColor, fontSize: "8px", letterSpacing: ".1em" }}>{statusLabel}</span>
-                                    {event.submission_type === "user" && <span style={{ color: "#77736b", fontSize: "8px", letterSpacing: ".1em" }}>CRIADO POR USUÁRIO</span>}
-                                    {event.rejection_reason && <span style={{ color: "#8a857c", fontSize: "8px" }}>Motivo: {event.rejection_reason}</span>}
+                                    {event.submission_type === "user" && <span style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: ".1em" }}>CRIADO POR USUÁRIO</span>}
+                                    {event.rejection_reason && <span style={{ color: "#f4ead7", fontSize: "8px" }}>Motivo: {event.rejection_reason}</span>}
                                   </div>
                                 </div>
                                 <div style={{ display: "flex", gap: "7px", flexWrap: "wrap" }}>
@@ -12343,7 +12357,7 @@ const filteredConversations = conversations
                     ["destination_url", "LINK", "https://..."],
                   ].map(([field, label, placeholder]) => (
                     <label key={field}>
-                      <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
+                      <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
                         {label}
                       </div>
                       <input
@@ -12373,7 +12387,7 @@ const filteredConversations = conversations
                 </div>
 
                 <label style={{ display: "block", marginTop: "14px" }}>
-                  <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
+                  <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
                     DESCRIÇÃO
                   </div>
                   <textarea
@@ -12405,7 +12419,7 @@ const filteredConversations = conversations
 
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "14px", marginTop: "14px" }}>
                   <label>
-                    <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
+                    <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
                       IMAGEM
                     </div>
                     <input
@@ -12419,7 +12433,7 @@ const filteredConversations = conversations
                         padding: "9px",
                         border: "1px solid #292929",
                         background: "#080808",
-                        color: "#8a857c",
+                        color: "#f4ead7",
                         fontFamily: "inherit",
                         fontSize: "10px",
                       }}
@@ -12427,7 +12441,7 @@ const filteredConversations = conversations
                   </label>
 
                   <label>
-                    <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
+                    <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
                       INÍCIO
                     </div>
                     <input
@@ -12451,7 +12465,7 @@ const filteredConversations = conversations
                   </label>
 
                   <label>
-                    <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
+                    <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
                       TÉRMINO
                     </div>
                     <input
@@ -12475,7 +12489,7 @@ const filteredConversations = conversations
                   </label>
 
                   <label>
-                    <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
+                    <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "0.14em", marginBottom: "7px" }}>
                       FREQUÊNCIA
                     </div>
                     <input
@@ -12500,7 +12514,7 @@ const filteredConversations = conversations
                   </label>
                 </div>
 
-                <label style={{ display: "flex", alignItems: "center", gap: "9px", marginTop: "15px", color: "#aaa39a", fontSize: "10px", cursor: "pointer" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "9px", marginTop: "15px", color: "#f4ead7", fontSize: "10px", cursor: "pointer" }}>
                   <input
                     type="checkbox"
                     checked={advertisementForm.is_active}
@@ -12524,7 +12538,7 @@ const filteredConversations = conversations
                       borderRadius: "999px",
                       border: "1px solid rgba(255,255,255,.10)",
                       background: "transparent",
-                      color: "#8a857c",
+                      color: "#f4ead7",
                       fontSize: "8px",
                       letterSpacing: ".12em",
                       cursor: "pointer",
@@ -12558,7 +12572,7 @@ const filteredConversations = conversations
             {advertisementsLoading ? (
               <p>Carregando publicidades...</p>
             ) : advertisements.length === 0 ? (
-              <div style={{ border: "1px solid #242424", background: "#0b0b0b", padding: "30px", textAlign: "center", color: "#77736b", fontSize: "10px", letterSpacing: ".12em" }}>
+              <div style={{ border: "1px solid #242424", background: "#0b0b0b", padding: "30px", textAlign: "center", color: "#f4ead7", fontSize: "10px", letterSpacing: ".12em" }}>
                 NENHUMA PUBLICIDADE CADASTRADA.
               </div>
             ) : (
@@ -12606,10 +12620,10 @@ const filteredConversations = conversations
                         <div style={{ color: "#f4ead7", fontSize: "14px", marginBottom: "4px" }}>
                           {advertisement.company_name}
                         </div>
-                        <div style={{ color: "#aaa39a", fontSize: "11px", marginBottom: "6px" }}>
+                        <div style={{ color: "#f4ead7", fontSize: "11px", marginBottom: "6px" }}>
                           {advertisement.title}
                         </div>
-                        <div style={{ color: "#77736c", fontSize: "9px" }}>
+                        <div style={{ color: "#f4ead7", fontSize: "9px" }}>
                           1 anúncio a cada {advertisement.display_frequency} perfis
                         </div>
                       </div>
@@ -12703,7 +12717,7 @@ const filteredConversations = conversations
                 <div style={{ color: "#f4ead7", fontSize: "13px", letterSpacing: ".12em" }}>
                   NENHUM CHAMADO
                 </div>
-                <p style={{ color: "#8a857c", fontSize: "11px", lineHeight: "1.7", margin: "10px 0 0" }}>
+                <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: "1.7", margin: "10px 0 0" }}>
                   Não existem solicitações de suporte no momento.
                 </p>
               </div>
@@ -12765,7 +12779,7 @@ const filteredConversations = conversations
                             <div style={{ color: "#f4ead7", fontSize: "13px", fontWeight: 600 }}>
                               {ticket.subject}
                             </div>
-                            <div style={{ color: "#8a857c", fontSize: "10px", marginTop: "7px" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "7px" }}>
                               {ticket.user?.name || "Usuário"} · {categoryLabel} · {ticket.created_at ? new Date(ticket.created_at).toLocaleString("pt-BR") : ""}
                             </div>
                           </div>
@@ -12786,7 +12800,7 @@ const filteredConversations = conversations
 
                       {isSelected && (
                         <div style={{ marginTop: "18px", paddingTop: "18px", borderTop: "1px solid rgba(255,255,255,.08)" }}>
-                          <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>
+                          <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>
                             DESCRIÇÃO
                           </div>
                           <div style={{
@@ -12801,7 +12815,7 @@ const filteredConversations = conversations
                             {ticket.description}
                           </div>
 
-                          <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".14em", margin: "16px 0 7px" }}>
+                          <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", margin: "16px 0 7px" }}>
                             RESPOSTA AO USUÁRIO
                           </div>
                           <textarea
@@ -12923,16 +12937,16 @@ const filteredConversations = conversations
               </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px", marginBottom: "20px" }}>
-              <div style={{ padding: "16px", border: "1px solid rgba(214,185,125,.22)", borderRadius: "14px" }}><div style={{ color: "#a39d92", fontSize: "10px", letterSpacing: ".12em" }}>TOTAL DE AVALIAÇÕES</div><strong style={{ display: "block", marginTop: "8px", fontSize: "28px" }}>{adminRatings.length}</strong></div>
-              <div style={{ padding: "16px", border: "1px solid rgba(214,185,125,.22)", borderRadius: "14px" }}><div style={{ color: "#a39d92", fontSize: "10px", letterSpacing: ".12em" }}>MÉDIA DAS NOTAS</div><strong style={{ display: "block", marginTop: "8px", fontSize: "28px" }}>{adminRatings.length ? (adminRatings.reduce((sum, item) => sum + Number(item.rating || 0), 0) / adminRatings.length).toFixed(1) : "—"} ★</strong></div>
+              <div style={{ padding: "16px", border: "1px solid rgba(214,185,125,.22)", borderRadius: "14px" }}><div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: ".12em" }}>TOTAL DE AVALIAÇÕES</div><strong style={{ display: "block", marginTop: "8px", fontSize: "28px" }}>{adminRatings.length}</strong></div>
+              <div style={{ padding: "16px", border: "1px solid rgba(214,185,125,.22)", borderRadius: "14px" }}><div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: ".12em" }}>MÉDIA DAS NOTAS</div><strong style={{ display: "block", marginTop: "8px", fontSize: "28px" }}>{adminRatings.length ? (adminRatings.reduce((sum, item) => sum + Number(item.rating || 0), 0) / adminRatings.length).toFixed(1) : "—"} ★</strong></div>
             </div>
-            {adminRatingsLoading ? <p>Carregando avaliações...</p> : adminRatings.length === 0 ? <div style={{ padding: "30px", textAlign: "center", border: "1px solid rgba(255,255,255,.1)", borderRadius: "14px", color: "#a39d92" }}>Nenhuma avaliação recebida ainda.</div> : (
+            {adminRatingsLoading ? <p>Carregando avaliações...</p> : adminRatings.length === 0 ? <div style={{ padding: "30px", textAlign: "center", border: "1px solid rgba(255,255,255,.1)", borderRadius: "14px", color: "#f4ead7" }}>Nenhuma avaliação recebida ainda.</div> : (
               <div style={{ display: "grid", gap: "12px" }}>
                 {adminRatings.map((item) => (
                   <article key={item.id} style={{ padding: "18px", borderRadius: "14px", border: "1px solid rgba(214,185,125,.18)", background: "rgba(255,255,255,.025)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
-                      <div><div style={{ color: "#f5bd52", fontSize: "23px", letterSpacing: "3px" }}>{"★".repeat(Number(item.rating || 0))}<span style={{ color: "#4e4a42" }}>{"★".repeat(5 - Number(item.rating || 0))}</span></div><div style={{ marginTop: "7px", color: "#a39d92", fontSize: "11px" }}>Usuário: {item.user_id}</div></div>
-                      <time style={{ color: "#a39d92", fontSize: "11px" }}>{item.created_at ? new Date(item.created_at).toLocaleString("pt-BR") : "Data indisponível"}</time>
+                      <div><div style={{ color: "#f5bd52", fontSize: "23px", letterSpacing: "3px" }}>{"★".repeat(Number(item.rating || 0))}<span style={{ color: "#4e4a42" }}>{"★".repeat(5 - Number(item.rating || 0))}</span></div><div style={{ marginTop: "7px", color: "#f4ead7", fontSize: "11px" }}>Usuário: {item.user_id}</div></div>
+                      <time style={{ color: "#f4ead7", fontSize: "11px" }}>{item.created_at ? new Date(item.created_at).toLocaleString("pt-BR") : "Data indisponível"}</time>
                     </div>
                     {item.feedback ? <div style={{ marginTop: "14px", padding: "13px", borderRadius: "10px", background: "rgba(214,185,125,.06)", color: "#e9e0d0", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}><strong style={{ display: "block", marginBottom: "6px", fontSize: "11px" }}>SUGESTÃO DE MELHORIA</strong>{item.feedback}</div> : <p style={{ margin: "12px 0 0", color: "#777168", fontSize: "12px" }}>Nenhum comentário enviado.</p>}
                   </article>
@@ -13008,7 +13022,7 @@ const filteredConversations = conversations
                         background: "rgba(255,255,255,.025)",
                       }}
                     >
-                      <div style={{ color: "#77736c", fontSize: "8px", letterSpacing: ".14em", marginBottom: "8px" }}>
+                      <div style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: ".14em", marginBottom: "8px" }}>
                         {label}
                       </div>
                       <div style={{ color: accent, fontSize: "23px", fontWeight: 600 }}>
@@ -13034,7 +13048,7 @@ const filteredConversations = conversations
                 <div style={{ color: "#f4ead7", fontSize: "13px", letterSpacing: ".12em" }}>
                   NENHUMA DENÚNCIA
                 </div>
-                <p style={{ color: "#8a857c", fontSize: "11px", lineHeight: "1.7", margin: "10px 0 0" }}>
+                <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: "1.7", margin: "10px 0 0" }}>
                   Não existem denúncias registradas no momento.
                 </p>
               </div>
@@ -13057,7 +13071,7 @@ const filteredConversations = conversations
                         <div style={{ color: "#d6b97d", fontSize: "9px", letterSpacing: ".16em", marginBottom: "7px" }}>
                           DENÚNCIA #{String(report.id).slice(0, 8).toUpperCase()}
                         </div>
-                        <div style={{ color: "#8a857c", fontSize: "10px" }}>
+                        <div style={{ color: "#f4ead7", fontSize: "10px" }}>
                           {report.created_at ? new Date(report.created_at).toLocaleString("pt-BR") : ""}
                         </div>
                       </div>
@@ -13082,7 +13096,7 @@ const filteredConversations = conversations
                           ? { label: "ALTA ATENÇÃO", description: "Requer análise prioritária", border: "rgba(201,154,85,.40)", color: "#c99a55" }
                           : count >= 3
                             ? { label: "ATENÇÃO", description: "Acompanhar perfil", border: "rgba(214,185,125,.30)", color: "#d6b97d" }
-                            : { label: "NORMAL", description: "Sem alerta por volume", border: "rgba(255,255,255,.10)", color: "#8a857c" };
+                            : { label: "NORMAL", description: "Sem alerta por volume", border: "rgba(255,255,255,.10)", color: "#f4ead7" };
 
                       return (
                         <div style={{
@@ -13101,7 +13115,7 @@ const filteredConversations = conversations
                             <div style={{ color: risk.color, fontSize: "9px", fontWeight: 600, letterSpacing: ".14em" }}>
                               {risk.label}
                             </div>
-                            <div style={{ color: "#8a857c", fontSize: "10px", marginTop: "4px" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "4px" }}>
                               {risk.description}
                             </div>
                           </div>
@@ -13110,7 +13124,7 @@ const filteredConversations = conversations
                             <div style={{ color: "#f4ead7", fontSize: "17px", fontWeight: 600 }}>
                               {count}
                             </div>
-                            <div style={{ color: "#77736c", fontSize: "8px", letterSpacing: ".10em" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: ".10em" }}>
                               DENÚNCIAS PENDENTES
                             </div>
                           </div>
@@ -13120,40 +13134,40 @@ const filteredConversations = conversations
 
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px", marginBottom: "16px" }}>
                       <div style={{ border: "1px solid rgba(255,255,255,.08)", borderRadius: "10px", padding: "14px" }}>
-                        <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>QUEM DENUNCIOU</div>
+                        <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>QUEM DENUNCIOU</div>
                         <div style={{ color: "#f4ead7", fontSize: "13px" }}>{report.reporter?.name || "Usuário não encontrado"}</div>
-                        {report.reporter?.birth_date && <div style={{ color: "#8a857c", fontSize: "10px", marginTop: "4px" }}>{calculateAge(report.reporter.birth_date)} anos</div>}
+                        {report.reporter?.birth_date && <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "4px" }}>{calculateAge(report.reporter.birth_date)} anos</div>}
                       </div>
 
                       <div style={{ border: "1px solid rgba(255,255,255,.08)", borderRadius: "10px", padding: "14px" }}>
-                        <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>DENUNCIADO</div>
+                        <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>DENUNCIADO</div>
                         <div style={{ color: "#f4ead7", fontSize: "13px" }}>{report.reported?.name || "Usuário não encontrado"}</div>
-                        {report.reported?.birth_date && <div style={{ color: "#8a857c", fontSize: "10px", marginTop: "4px" }}>{calculateAge(report.reported.birth_date)} anos</div>}
+                        {report.reported?.birth_date && <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "4px" }}>{calculateAge(report.reported.birth_date)} anos</div>}
                       </div>
                     </div>
 
                     <div style={{ marginBottom: "12px" }}>
-                      <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>MOTIVO</div>
+                      <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>MOTIVO</div>
                       <div style={{ color: "#f4ead7", fontSize: "13px" }}>{report.reason || "Não informado"}</div>
                     </div>
 
                     <div>
-                      <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>RELATO</div>
-                      <div style={{ color: "#aaa59b", fontSize: "12px", lineHeight: "1.7" }}>
+                      <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>RELATO</div>
+                      <div style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7" }}>
                         {report.description || "Nenhum relato adicional foi informado."}
                       </div>
                     </div>
 
                     {report.admin_action && (
                       <div style={{ marginTop: "16px", paddingTop: "14px", borderTop: "1px solid rgba(255,255,255,.08)" }}>
-                        <div style={{ color: "#77736c", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>AÇÃO ADMINISTRATIVA</div>
+                        <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".13em", marginBottom: "7px" }}>AÇÃO ADMINISTRATIVA</div>
                         <div style={{ color: "#d6b97d", fontSize: "12px" }}>{{
                           keep: "MANTER PERFIL",
                           warn: "ADVERTÊNCIA",
                           suspend: "SUSPENSO",
                           ban: "BANIDO",
                         }[report.admin_action] || report.admin_action}</div>
-                        {report.admin_note && <div style={{ color: "#8a857c", fontSize: "11px", marginTop: "5px" }}>{report.admin_note}</div>}
+                        {report.admin_note && <div style={{ color: "#f4ead7", fontSize: "11px", marginTop: "5px" }}>{report.admin_note}</div>}
                       </div>
                     )}
 
@@ -13164,7 +13178,7 @@ const filteredConversations = conversations
                         borderTop: "1px solid rgba(255,255,255,.08)",
                       }}>
                         <div style={{
-                          color: "#77736c",
+                          color: "#f4ead7",
                           fontSize: "9px",
                           letterSpacing: ".13em",
                           marginBottom: "10px",
@@ -13253,7 +13267,7 @@ const filteredConversations = conversations
                                   borderRadius: "999px",
                                   border: "1px solid rgba(255,255,255,.10)",
                                   background: "transparent",
-                                  color: "#8a857c",
+                                  color: "#f4ead7",
                                   fontSize: "8px",
                                   letterSpacing: ".12em",
                                   cursor: adminActionLoading ? "default" : "pointer",
@@ -13338,7 +13352,7 @@ const filteredConversations = conversations
             <div style={{ marginBottom: "18px", padding: "22px", borderRadius: "16px", border: "1px solid rgba(214,185,125,.45)", background: "rgba(214,185,125,.07)", textAlign: "center" }}>
               <div style={{ color: "#d6b97d", fontSize: "9px", letterSpacing: ".16em", marginBottom: "10px" }}>BOOST ATIVO</div>
               <div style={{ color: "#f4ead7", fontSize: "34px", letterSpacing: "3px", fontVariantNumeric: "tabular-nums" }}>{formatBoostCountdown(boostSecondsLeft)}</div>
-              <div style={{ marginTop: "8px", color: "#aaa59b", fontSize: "11px" }}>Seu perfil está sendo impulsionado na descoberta.</div>
+              <div style={{ marginTop: "8px", color: "#f4ead7", fontSize: "11px" }}>Seu perfil está sendo impulsionado na descoberta.</div>
             </div>
           )}
 
@@ -13347,7 +13361,7 @@ const filteredConversations = conversations
           {userBoostsLoading ? (
             <MoonSkeleton rows={3} />
           ) : userBoosts.length === 0 ? (
-            <div style={{ padding: "30px 20px", borderRadius: "14px", border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.02)", textAlign: "center", color: "#77736b", fontSize: "12px", lineHeight: 1.7 }}>
+            <div style={{ padding: "30px 20px", borderRadius: "14px", border: "1px solid rgba(255,255,255,.08)", background: "rgba(255,255,255,.02)", textAlign: "center", color: "#f4ead7", fontSize: "12px", lineHeight: 1.7 }}>
               Você ainda não recebeu nenhum Boost.
             </div>
           ) : (
@@ -13366,7 +13380,7 @@ const filteredConversations = conversations
                           {isAvailable ? "DISPONÍVEL" : isActive ? "ATIVO" : isUsed ? "UTILIZADO" : isCancelled ? "CANCELADO" : "ENCERRADO"}
                         </div>
                         <strong style={{ color: "#f4ead7", fontSize: "16px" }}>🚀 Boost de {boost.duration_hours}h</strong>
-                        {isActive && boost.expires_at && <div style={{ color: "#77736b", fontSize: "9px", marginTop: "6px" }}>Termina em {new Date(boost.expires_at).toLocaleString("pt-BR")}</div>}
+                        {isActive && boost.expires_at && <div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "6px" }}>Termina em {new Date(boost.expires_at).toLocaleString("pt-BR")}</div>}
                       </div>
 
                       {isAvailable && (
@@ -13481,7 +13495,7 @@ const filteredConversations = conversations
                     <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1.8px", marginBottom: "6px" }}>
                       ADICIONAR MOON AO CELULAR
                     </div>
-                    <div style={{ color: "#77736b", fontSize: "10px", lineHeight: "1.5" }}>
+                    <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.5" }}>
                       Use a MOON pelo navegador ou adicione o ícone à tela inicial.
                     </div>
                   </div>
@@ -13534,7 +13548,7 @@ const filteredConversations = conversations
               }}
             >
               <span>SUPORTE</span>
-              <span style={{ color: "#77736b", fontSize: "14px" }}>›</span>
+              <span style={{ color: "#f4ead7", fontSize: "14px" }}>›</span>
             </button>
 
                     <button
@@ -13557,7 +13571,7 @@ const filteredConversations = conversations
               }}
             >
               <span>SAIR DA CONTA</span>
-              <span style={{ color: "#77736b", fontSize: "14px" }}>↗</span>
+              <span style={{ color: "#f4ead7", fontSize: "14px" }}>↗</span>
             </button>
 
             <div style={{ padding: "18px", borderBottom: "1px solid #242424" }}>
@@ -13589,7 +13603,7 @@ const filteredConversations = conversations
               <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1.8px", marginBottom: "7px", textAlign: "left" }}>
                 CONTEÚDO ÍNTIMO
               </div>
-              <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.5", marginBottom: "12px", maxWidth: "520px" }}>
+              <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5", marginBottom: "12px", maxWidth: "520px" }}>
                 Escolha como o MOON deve lidar com conteúdo íntimo recebido em conversas.
               </div>
               <div style={{ display: "grid", gap: "7px" }}>
@@ -13640,7 +13654,7 @@ const filteredConversations = conversations
                   <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1.8px", marginBottom: "7px", textAlign: "left" }}>
                     PROTEÇÃO DE FOTOS
                   </div>
-                  <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.5", maxWidth: "420px" }}>
+                  <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5", maxWidth: "420px" }}>
                     Fotos recebidas ficam borradas até você decidir se quer visualizar.
                   </div>
                 </div>
@@ -13796,7 +13810,7 @@ const filteredConversations = conversations
             <div style={{ minHeight: "68px", padding: "12px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "16px", borderBottom: "1px solid #242424", boxSizing: "border-box" }}>
               <div style={{ minWidth: 0, flex: 1, textAlign: "left", alignSelf: "center" }}>
                 <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1.5px", marginBottom: "5px", textAlign: "left" }}>NOTIFICAÇÕES DO SITE</div>
-                <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.5", textAlign: "left" }}>Avisos de curtidas, mensagens e novidades. A permissão do navegador é necessária.</div>
+                <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5", textAlign: "left" }}>Avisos de curtidas, mensagens e novidades. A permissão do navegador é necessária.</div>
               </div>
               <button type="button" onClick={toggleSiteNotifications} style={{ flexShrink: 0, minWidth: "112px", height: "38px", border: siteNotificationsEnabled ? "1px solid #c9b58a" : "1px solid #292929", borderRadius: "10px", background: siteNotificationsEnabled ? "#15130f" : "transparent", color: siteNotificationsEnabled ? "#c9b58a" : "#77736b", fontSize: "9px", letterSpacing: "1.2px", cursor: "pointer" }}>{siteNotificationsEnabled ? "ATIVADAS" : "ATIVAR"}</button>
             </div>
@@ -13824,21 +13838,21 @@ const filteredConversations = conversations
               }}
             >
               <span>ALTERAR SENHA</span>
-              <span style={{ color: "#77736b", fontSize: "14px" }}>›</span>
+              <span style={{ color: "#f4ead7", fontSize: "14px" }}>›</span>
             </button>
 
             <div style={{ padding: "18px" }}>
               <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1.8px", marginBottom: "7px" }}>
                 USUÁRIOS BLOQUEADOS
               </div>
-              <div style={{ color: "#77736b", fontSize: "10px", lineHeight: "1.6", marginBottom: "14px" }}>
+              <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.6", marginBottom: "14px" }}>
                 Veja e desbloqueie pessoas que você bloqueou.
               </div>
 
               {blockedUsersLoading ? (
                 <MoonSkeleton rows={2} compact />
               ) : blockedUsers.length === 0 ? (
-                <div style={{ color: "#55524d", fontSize: "10px", letterSpacing: "1px" }}>
+                <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1px" }}>
                   NENHUM USUÁRIO BLOQUEADO
                 </div>
               ) : (
@@ -13941,7 +13955,7 @@ const filteredConversations = conversations
                 <div style={{ color: "#f4ead7", fontSize: "14px", letterSpacing: "2px", marginBottom: "10px", textAlign: "center" }}>
                   ALTERAR SENHA
                 </div>
-                <p style={{ color: "#77736b", fontSize: "10px", lineHeight: "1.7", margin: "0 0 22px", textAlign: "center" }}>
+                <p style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.7", margin: "0 0 22px", textAlign: "center" }}>
                   Confirme sua senha atual e escolha uma nova senha para sua conta.
                 </p>
 
@@ -13973,7 +13987,7 @@ const filteredConversations = conversations
                     autoComplete="new-password"
                     style={{ width: "100%", boxSizing: "border-box" }}
                   />
-                  <div style={{ color: "#55524d", fontSize: "9px", lineHeight: "1.5", letterSpacing: "0.5px" }}>
+                  <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5", letterSpacing: "0.5px" }}>
                     A nova senha deve ter pelo menos 8 caracteres.
                   </div>
                   {changePasswordFeedback && (
@@ -14006,7 +14020,7 @@ const filteredConversations = conversations
                       minHeight: "46px",
                       border: "1px solid #292929",
                       background: "transparent",
-                      color: "#77736b",
+                      color: "#f4ead7",
                       fontSize: "9px",
                       letterSpacing: "1.5px",
                       cursor: changePasswordLoading ? "not-allowed" : "pointer",
@@ -14047,7 +14061,7 @@ const filteredConversations = conversations
                 <div style={{ color: "#f4ead7", fontSize: "14px", letterSpacing: "2px", marginBottom: "16px" }}>
                   EXCLUIR CONTA?
                 </div>
-                <p style={{ color: "#8a857c", fontSize: "11px", lineHeight: "1.7", margin: "0 0 24px" }}>
+                <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: "1.7", margin: "0 0 24px" }}>
                   Essa ação é permanente. Seu perfil, fotos, curtidas, bloqueios, denúncias, conversas e demais dados vinculados à conta serão excluídos.
                 </p>
                 {deleteAccountFeedback && (
@@ -14080,7 +14094,7 @@ const filteredConversations = conversations
                       minHeight: "46px",
                       border: "1px solid #292929",
                       background: "transparent",
-                      color: "#77736b",
+                      color: "#f4ead7",
                       fontSize: "9px",
                       letterSpacing: "1.5px",
                       cursor: deleteAccountLoading ? "not-allowed" : "pointer",
@@ -14114,7 +14128,7 @@ const filteredConversations = conversations
               }}
             >
               <span>TERMOS DE USO</span>
-              <span style={{ color: "#77736b", fontSize: "14px" }}>›</span>
+              <span style={{ color: "#f4ead7", fontSize: "14px" }}>›</span>
             </button>
 
             <button
@@ -14136,7 +14150,7 @@ const filteredConversations = conversations
               }}
             >
               <span>POLÍTICA DE PRIVACIDADE</span>
-              <span style={{ color: "#77736b", fontSize: "14px" }}>›</span>
+              <span style={{ color: "#f4ead7", fontSize: "14px" }}>›</span>
             </button>
 
 
@@ -14159,7 +14173,7 @@ const filteredConversations = conversations
               }}
             >
               <span>POLÍTICA DE COOKIES</span>
-              <span style={{ color: "#77736b", fontSize: "14px" }}>›</span>
+              <span style={{ color: "#f4ead7", fontSize: "14px" }}>›</span>
             </button>
           </div>
 
@@ -14204,7 +14218,7 @@ const filteredConversations = conversations
           <div style={{ textAlign: "center", marginBottom: "28px" }}>
             <div className="moon-logo">MOON</div>
             <p className="moon-tagline">FIND YOUR NIGHT.</p>
-            <p style={{ color: "#77736b", fontSize: "11px", letterSpacing: "2px", marginTop: "20px" }}>MAPA / DESCUBRIR</p>
+            <p style={{ color: "#f4ead7", fontSize: "11px", letterSpacing: "2px", marginTop: "20px" }}>MAPA / DESCUBRIR</p>
           </div>
 
           {(() => {
@@ -14224,19 +14238,19 @@ const filteredConversations = conversations
                 {showMapFilters && (
                   <div style={{ maxWidth: "760px", margin: "0 auto 14px", padding: "14px", border: "1px solid #292929", background: "#0b0b0b" }}>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
-                      <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px" }}>IDADE<select value={`${minAge}-${maxAge}`} onChange={(event) => { const [min, max] = event.target.value.split("-").map(Number); setMinAge(min); setMaxAge(max); }} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
+                      <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>IDADE<select value={`${minAge}-${maxAge}`} onChange={(event) => { const [min, max] = event.target.value.split("-").map(Number); setMinAge(min); setMaxAge(max); }} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
                         <option value="18-65">18 - 65+</option><option value="18-25">18 - 25</option><option value="26-35">26 - 35</option><option value="36-45">36 - 45</option><option value="46-55">46 - 55</option><option value="56-65">56 - 65+</option>
                       </select></label>
-                      <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px" }}>IDENTIDADE<select value={identityFilter[0] || ""} onChange={(event) => setIdentityFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
+                      <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>IDENTIDADE<select value={identityFilter[0] || ""} onChange={(event) => setIdentityFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
                         <option value="">Todas</option><option value="Homem cis">Homem cis</option><option value="Homem trans">Homem trans</option><option value="Não binário">Não binário</option>
                       </select></label>
-                      <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px" }}>SEXUALIDADE<select value={sexualityFilter[0] || ""} onChange={(event) => setSexualityFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
+                      <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>SEXUALIDADE<select value={sexualityFilter[0] || ""} onChange={(event) => setSexualityFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
                         <option value="">Todas</option><option value="Gay">Gay</option><option value="Bissexual">Bissexual</option><option value="Pansexual">Pansexual</option><option value="Outra">Outra</option>
                       </select></label>
-                      <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px" }}>POSIÇÃO<select value={positionFilter[0] || ""} onChange={(event) => setPositionFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
+                      <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>POSIÇÃO<select value={positionFilter[0] || ""} onChange={(event) => setPositionFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
                         <option value="">Todas</option><option value="Ativo">Ativo</option><option value="Passivo">Passivo</option><option value="Versátil">Versátil</option>
                       </select></label>
-                      <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px", gridColumn: "1 / -1" }}>DISPONIBILIDADE<select value={availabilityFilter[0] || ""} onChange={(event) => setAvailabilityFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
+                      <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px", gridColumn: "1 / -1" }}>DISPONIBILIDADE<select value={availabilityFilter[0] || ""} onChange={(event) => setAvailabilityFilter(event.target.value ? [event.target.value] : [])} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
                         <option value="">Todas</option><option value="Agora">Agora</option><option value="Mais tarde">Mais tarde</option><option value="Outro dia">Outro dia</option><option value="Conversar">Conversar</option>
                       </select></label>
                     </div>
@@ -14290,7 +14304,7 @@ const filteredConversations = conversations
                       {selectedMapProfile.photoUrl ? (
                         <img src={captureShieldActive ? undefined : selectedMapProfile.photoUrl} alt={selectedMapProfile.name || "Perfil"} {...protectedMediaProps} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                       ) : (
-                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#77736b", fontSize: "18px" }}>
+                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#f4ead7", fontSize: "18px" }}>
                           {selectedMapProfile.name?.charAt(0)?.toUpperCase() || "M"}
                         </div>
                       )}
@@ -14310,12 +14324,12 @@ const filteredConversations = conversations
                         </button>
                       </div>
                     </div>
-                    <button type="button" onClick={() => setSelectedMapProfile(null)} aria-label="Fechar" style={{ alignSelf: "flex-start", width: "24px", height: "24px", padding: 0, border: "1px solid #292929", background: "transparent", color: "#77736b", fontSize: "12px", cursor: "pointer" }}>×</button>
+                    <button type="button" onClick={() => setSelectedMapProfile(null)} aria-label="Fechar" style={{ alignSelf: "flex-start", width: "24px", height: "24px", padding: 0, border: "1px solid #292929", background: "transparent", color: "#f4ead7", fontSize: "12px", cursor: "pointer" }}>×</button>
                   </div>
                 )}
 
                 <div style={{ position: "absolute", zIndex: 1000, top: "16px", left: "16px", right: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", pointerEvents: "none" }}>
-                  <span style={{ padding: "9px 11px", border: "1px solid #292929", background: "rgba(5,5,5,0.9)", color: "#77736b", fontSize: "8px", letterSpacing: "1.5px" }}>
+                  <span style={{ padding: "9px 11px", border: "1px solid #292929", background: "rgba(5,5,5,0.9)", color: "#f4ead7", fontSize: "8px", letterSpacing: "1.5px" }}>
                     {selectedMapPoint ? "PONTO SELECIONADO" : "SELECIONE UM PONTO NO MAPA"}
                   </span>
                   <button type="button" onClick={() => {
@@ -14333,7 +14347,7 @@ const filteredConversations = conversations
                 )}
 
                 <div style={{ position: "absolute", zIndex: 1000, left: "16px", bottom: "16px", padding: "13px 14px", border: "1px solid #292929", background: "rgba(5,5,5,0.94)", minWidth: "210px" }}>
-                  <div style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.5px", marginBottom: "9px" }}>RAIO DE BUSCA</div>
+                  <div style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.5px", marginBottom: "9px" }}>RAIO DE BUSCA</div>
                   <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                     <input type="range" min="1" max="100" value={mapRadius} onChange={(event) => setMapRadius(Number(event.target.value))} style={{ flex: 1, accentColor: "#c9b58a" }} />
                     <span style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "1px", minWidth: "40px", textAlign: "right" }}>{mapRadius} KM</span>
@@ -14352,7 +14366,7 @@ const filteredConversations = conversations
                   <div style={{ position: "absolute", zIndex: 1100, right: "16px", bottom: "62px", width: "min(300px, calc(100% - 32px))", maxHeight: "320px", overflowY: "auto", border: "1px solid #c9b58a", background: "rgba(5,5,5,0.98)", padding: "12px", boxSizing: "border-box" }}>
                     <div style={{ color: "#c9b58a", fontSize: "8px", letterSpacing: "1.5px", marginBottom: "10px" }}>PERFIS ENCONTRADOS</div>
                     {filteredMapProfiles.length === 0 ? (
-                      <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.6" }}>Nenhum perfil encontrado neste raio.</div>
+                      <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.6" }}>Nenhum perfil encontrado neste raio.</div>
                     ) : (
                       filteredMapProfiles.map((profile) => (
                         <button
@@ -14413,8 +14427,8 @@ const filteredConversations = conversations
           <p className="form-subtitle">Ative sua modalidade profissional para divulgar seus eventos.</p>
           <div style={{ marginTop: "20px", padding: "22px", border: "1px solid rgba(201,181,138,.4)", borderRadius: "14px", background: "linear-gradient(145deg, rgba(201,181,138,.10), #0b0b0b)", textAlign: "left" }}>
             <div style={{ color: "#c9b58a", fontSize: "10px", letterSpacing: "2px" }}>ASSINATURA MENSAL</div>
-            <div style={{ color: "#f4ead7", fontSize: "30px", marginTop: "10px" }}>R$ 19,90<span style={{ color: "#77736b", fontSize: "11px" }}>/mês</span></div>
-            <p style={{ color: "#aaa39a", fontSize: "11px", lineHeight: 1.7 }}>Perfil profissional para promoters, produtores, baladas e estabelecimentos. Publique quantos eventos quiser, sujeitos à análise da equipe MOON.</p>
+            <div style={{ color: "#f4ead7", fontSize: "30px", marginTop: "10px" }}>R$ 19,90<span style={{ color: "#f4ead7", fontSize: "11px" }}>/mês</span></div>
+            <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.7 }}>Perfil profissional para promoters, produtores, baladas e estabelecimentos. Publique quantos eventos quiser, sujeitos à análise da equipe MOON.</p>
             <button type="button" disabled={organizerActionLoading} onClick={startOrganizerSubscriptionCheckout} style={{ width: "100%", minHeight: "48px", border: "1px solid #c9b58a", borderRadius: "10px", background: "#c9b58a", color: "#080706", fontWeight: 700, letterSpacing: "1px", cursor: organizerActionLoading ? "wait" : "pointer" }}>{organizerActionLoading ? "PREPARANDO..." : "ASSINAR E CONTINUAR"}</button>
           </div>
           {organizerActionStatus && <p role="status" className="form-subtitle">{organizerActionStatus}</p>}
@@ -14443,7 +14457,21 @@ const filteredConversations = conversations
       {/* EVENTOS */}
 
       {screen === "events" && (
-        <section style={{ width: "100%", maxWidth: "700px", minHeight: "100vh", padding: "30px 20px 110px", position: "relative" }}>
+        <section style={{ width: "100%", maxWidth: "700px", minHeight: "100vh", padding: "8px 20px 110px", position: "relative" }}>
+          <button type="button" onClick={() => { setScreen("inside"); setMessage(""); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-label="Voltar para a MOON" style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: "0 0 8px 2px", padding: "7px 0", border: 0, background: "transparent", color: "#FFFFFF", fontSize: 12, fontWeight: 500, letterSpacing: ".3px", cursor: "pointer" }}><span style={{ fontSize: 19, lineHeight: 1 }}>‹</span> Voltar</button>
+          <div style={{ padding: "0px 2px 12px", marginBottom: 4 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "5px 6px 5px 14px", border: "1px solid #3A3A3A", borderRadius: 999, background: "linear-gradient(135deg,#222,#101010)", boxShadow: "0 12px 30px rgba(0,0,0,.25)" }}>
+              <span style={{ color: "#C9B58A", fontSize: 18 }}>⌕</span>
+              <input type="text" value={eventSearchDraft} onChange={(event) => { setEventSearchDraft(event.target.value); setEventSearchTerm(event.target.value); }} placeholder="Buscar eventos, lugares ou grupos..." style={{ flex: 1, minWidth: 0, border: "none", background: "transparent", color: "#FFFFFF", outline: "none", fontSize: 13, padding: "11px 0" }} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginTop: 16, padding: 5, borderRadius: 999, background: "#242424", border: "1px solid #414141" }}>
+              {[ ["EVENTOS", "eventos"], ["GRUPOS", "grupos"] ].map(([label, tab]) => (
+                <button key={tab} type="button" onClick={() => { setEventsTab(tab); setMessage(""); if (tab === "eventos") loadPublicEvents(); }} style={{ minHeight: 45, border: eventsTab === tab ? "1px solid rgba(201,181,138,.7)" : "1px solid transparent", borderRadius: 999, background: eventsTab === tab ? "linear-gradient(135deg,rgba(201,181,138,.28),rgba(201,181,138,.12))" : "transparent", color: "#FFFFFF", fontSize: 12, fontWeight: 700, letterSpacing: 1, cursor: "pointer" }}>{label}</button>
+              ))}
+            </div>
+          </div>
+          {eventsTab === "eventos" ? (
+          <>
           {eventsIntroActive && (
             <div aria-hidden="true" style={{ position: "fixed", inset: 0, zIndex: 1990, pointerEvents: "none", overflow: "hidden", background: "radial-gradient(circle at 50% 48%, rgba(201,181,138,0.10) 0%, rgba(5,5,5,0.72) 32%, rgba(5,5,5,0.96) 78%)", animation: "moonEventsFlash 1.1s ease-out forwards" }}>
               {[
@@ -14455,86 +14483,26 @@ const filteredConversations = conversations
             </div>
           )}
 
-          <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: "18px" }}>
-            <button type="button" onClick={() => { setEventsIntroActive(false); setScreen("inside"); setMessage(""); }} style={{ border: "none", background: "transparent", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.5px", cursor: "pointer", padding: "4px 0" }}>← VOLTAR</button>
-          </div>
-
-          <div style={{ textAlign: "center", marginBottom: "22px" }}>
-            <div className="moon-logo">MOON</div>
-            <p className="moon-tagline">FIND YOUR NIGHT.</p>
-            <p style={{ color: "#77736b", fontSize: "11px", letterSpacing: "2px", marginTop: "20px" }}>EVENTOS</p>
-          </div>
 
           {organizerProfile && <button type="button" onClick={openEventPublisher} style={{ width: "100%", minHeight: "52px", marginBottom: "18px", border: "1px solid #c9b58a", borderRadius: "12px", background: "linear-gradient(135deg, rgba(201,181,138,.16), rgba(201,181,138,.04))", color: "#f4ead7", fontSize: "10px", fontWeight: 700, letterSpacing: "2px", cursor: "pointer", boxShadow: "0 12px 30px rgba(0,0,0,.24)" }}>＋ PUBLICAR EVENTO</button>}
 
-          <div style={{ marginTop: "-6px", marginBottom: "18px", padding: "12px 14px", border: "1px solid #242424", borderRadius: "10px", background: "#0b0b0b", color: "#77736b", fontSize: "9px", lineHeight: "1.65", textAlign: "center" }}>
+          <div style={{ marginTop: "-6px", marginBottom: "18px", padding: "12px 14px", border: "1px solid #242424", borderRadius: "10px", background: "#0b0b0b", color: "#FFFFFF", fontSize: "11px", lineHeight: "1.75", textAlign: "center" }}>
             Os eventos passam por análise antes da publicação. A publicação pode ocorrer em até <strong style={{ color: "#c9b58a", fontWeight: 500 }}>24 horas</strong>. Caso seja necessário algum ajuste ou esclarecimento, a equipe MOON entrará em contato.
           </div>
 
-          <div style={{ position: "relative", zIndex: 3000, pointerEvents: "auto", marginBottom: "18px", padding: "16px", border: "1px solid #242424", borderRadius: "12px", background: "#0b0b0b" }}>
-            <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "1.8px", marginBottom: "12px" }}>ENCONTRAR EVENTO</div>
-
-            <input
-              type="text"
-              value={eventSearchDraft}
-              onChange={(event) => setEventSearchDraft(event.target.value)}
-              placeholder="Buscar evento, local ou nome..."
-              style={{ width: "100%", boxSizing: "border-box", minHeight: "44px", padding: "10px 12px", marginBottom: "10px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px" }}
-            />
-
-            <input
-              type="text"
-              value={eventCityDraft}
-              onChange={(event) => setEventCityDraft(event.target.value)}
-              placeholder="Cidade"
-              style={{ width: "100%", boxSizing: "border-box", minHeight: "44px", padding: "10px 12px", marginBottom: "10px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px" }}
-            />
-
-            <select
-              value={eventDateDraft}
-              onChange={(event) => setEventDateDraft(event.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", minHeight: "44px", padding: "10px 12px", marginBottom: "12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px" }}
-            >
-              <option value="all">Todas as datas</option>
-              <option value="today">Hoje</option>
-              <option value="tomorrow">Amanhã</option>
-              <option value="thisWeek">Esta semana</option>
-              <option value="nextWeek">Próxima semana</option>
-              <option value="thisMonth">Este mês</option>
-              <option value="nextMonth">Próximo mês</option>
-            </select>
-
-            <div style={{ display: "flex", gap: "8px" }}>
-              <button
-                type="button"
-                onClick={(event) => { event.preventDefault(); event.stopPropagation(); applyEventFilters(); }}
-                style={{ flex: 1, minHeight: "46px", position: "relative", zIndex: 3001, pointerEvents: "auto", border: "1px solid #c9b58a", borderRadius: "10px", background: "#c9b58a", color: "#050505", fontSize: "9px", fontWeight: 700, letterSpacing: "1.5px", cursor: "pointer" }}
-              >
-                APLICAR FILTROS
-              </button>
-              <button
-                type="button"
-                onClick={(event) => { event.preventDefault(); event.stopPropagation(); clearEventFilters(); }}
-                style={{ minWidth: "110px", minHeight: "46px", position: "relative", zIndex: 3001, pointerEvents: "auto", border: "1px solid #292929", borderRadius: "10px", background: "transparent", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.2px", cursor: "pointer" }}
-              >
-                LIMPAR
-              </button>
-            </div>
-          </div>
-
           {getFilteredPublicEvents().length === 0 ? (
-            <div style={{ padding: "50px 20px", textAlign: "center", border: "1px solid #242424", background: "#0b0b0b" }}>
-              <div style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "3px" }}>NENHUM EVENTO</div>
-              <p style={{ color: "#77736b", fontSize: "11px", lineHeight: "1.7", margin: "12px auto 0", maxWidth: "400px" }}>Quando um novo evento for aprovado, ele aparecerá aqui automaticamente.</p>
+            <div style={{ padding: "42px 22px", textAlign: "center", border: "1px solid rgba(201,181,138,.22)", borderRadius: "18px", background: "linear-gradient(145deg,#171717,#090909)", boxShadow: "0 18px 42px rgba(0,0,0,.28)" }}>
+              <div style={{ color: "#FFFFFF", fontSize: "17px", letterSpacing: "2px" }}>AINDA NÃO HÁ EVENTOS</div>
+              <p style={{ color: "#FFFFFF", fontSize: "12px", lineHeight: "1.8", margin: "14px auto 0", maxWidth: "400px" }}>Assim que um evento for aprovado, ele aparecerá aqui para você descobrir novas experiências.</p>
             </div>
           ) : (
-            <div style={{ display: "grid", gap: "12px" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px" }}>
               {getFilteredPublicEvents().map((event) => (
-                <article key={event.id} style={{ border: "1px solid #242424", borderRadius: "12px", background: "rgba(11,11,11,.92)", padding: "18px" }}>
+                <article key={event.id} style={{ border: "1px solid #282828", borderRadius: "18px", background: "linear-gradient(180deg,#171717,#090909)", padding: "12px", overflow: "hidden", boxShadow: "0 16px 34px rgba(0,0,0,.28)" }}>
                   <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "1.5px", marginBottom: "7px" }}>{new Date(event.starts_at).toLocaleString("pt-BR")}</div>
-                  <h2 style={{ margin: 0, color: "#f4ead7", fontSize: "20px", fontWeight: 500 }}>{event.title}</h2>
+                  <h2 style={{ margin: 0, color: "#f4ead7", fontSize: "16px", fontWeight: 600, color: "#FFFFFF", lineHeight: 1.35 }}>{event.title}</h2>
                   {event.location && <div style={{ color: "#c9b58a", fontSize: "10px", letterSpacing: ".8px", marginTop: "8px" }}>📍 {event.location}</div>}
-                  {event.image_url && <img src={event.image_url} alt={`Imagem do evento ${event.title}`} style={{ width: "100%", maxHeight: "360px", objectFit: "cover", display: "block", marginTop: "14px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.08)" }} />}
+                  {event.image_url && <img src={event.image_url} alt={`Imagem do evento ${event.title}`} style={{ width: "100%", height: "190px", objectFit: "cover", display: "block", marginTop: "10px", borderRadius: "12px", border: "1px solid rgba(255,255,255,.08)" }} />}
                   {event.description && (() => {
                     const description = String(event.description);
                     const isExpanded = expandedEventDescriptions.includes(event.id);
@@ -14543,7 +14511,7 @@ const filteredConversations = conversations
                     const visibleDescription = isExpanded || !isLong ? description : `${description.slice(0, previewLimit).trimEnd()}…`;
                     return (
                       <div style={{ marginTop: "13px" }}>
-                        <p style={{ color: "#aaa39a", fontSize: "11px", lineHeight: "1.7", margin: 0, whiteSpace: "pre-line" }}>{visibleDescription}</p>
+                        <p style={{ color: "#FFFFFF", fontSize: "11px", lineHeight: "1.7", margin: 0, whiteSpace: "pre-line" }}>{visibleDescription}</p>
                         {isLong && <button type="button" onClick={() => setExpandedEventDescriptions((current) => current.includes(event.id) ? current.filter((id) => id !== event.id) : [...current, event.id])} style={{ marginTop: "9px", padding: 0, border: "none", background: "transparent", color: "#c9b58a", fontSize: "9px", fontWeight: 700, letterSpacing: "1.4px", cursor: "pointer" }}>{isExpanded ? "LER MENOS" : "LER MAIS"}</button>}
                       </div>
                     );
@@ -14552,6 +14520,10 @@ const filteredConversations = conversations
                 </article>
               ))}
             </div>
+          )}
+          </>
+          ) : (
+            <MoonGroups currentUserId={currentUserId} searchTerm={eventSearchTerm} onBack={() => { setEventsTab("eventos"); setMessage(""); loadPublicEvents(); }} />
           )}
         </section>
       )}
@@ -14563,7 +14535,7 @@ const filteredConversations = conversations
           <div style={{ marginBottom: "25px" }}>
             <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px" }}>MOON EVENTOS</div>
             <h1 style={{ color: "#f4ead7", fontSize: "28px", fontWeight: 500, margin: "8px 0 6px" }}>Divulgue seu evento.</h1>
-            <p style={{ color: "#77736b", fontSize: "11px", lineHeight: "1.7", margin: 0 }}>Sua assinatura permite publicar eventos ilimitados. Cada publicação passa pela análise da equipe MOON.</p>
+            <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: "1.7", margin: 0 }}>Sua assinatura permite publicar eventos ilimitados. Cada publicação passa pela análise da equipe MOON.</p>
           </div>
 
           <form onSubmit={(event) => { event.preventDefault(); submitOrganizerEventUnlimited(); }} style={{ border: "1px solid #292929", borderRadius: "14px", padding: "20px", background: "#0b0b0b" }}>
@@ -14576,18 +14548,18 @@ const filteredConversations = conversations
               ["destination_url", "LINK DO EVENTO (OPCIONAL)", "https://...", "url"],
             ].map(([field, label, placeholder, type]) => (
               <label key={field} style={{ display: "block", marginTop: field === "title" ? 0 : "13px" }}>
-                <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>{label}</div>
+                <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>{label}</div>
                 <input type={type} value={eventPublishForm[field]} placeholder={placeholder} onChange={(event) => setEventPublishForm((current) => ({ ...current, [field]: event.target.value }))} style={{ width: "100%", boxSizing: "border-box", minHeight: "44px", padding: "10px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px" }} />
               </label>
             ))}
             <label style={{ display: "block", marginTop: "13px" }}>
-              <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>DESCRIÇÃO</div>
+              <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>DESCRIÇÃO</div>
               <textarea value={eventPublishForm.description} onChange={(event) => setEventPublishForm((current) => ({ ...current, description: event.target.value }))} rows={7} maxLength={5000} placeholder="Descreva o evento..." style={{ width: "100%", boxSizing: "border-box", resize: "vertical", padding: "11px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", outline: "none", fontFamily: "inherit", fontSize: "11px", lineHeight: "1.6" }} />
             </label>
             <label style={{ display: "block", marginTop: "13px" }}>
-              <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>FOTO DO EVENTO</div>
-              <input type="file" accept="image/*" onChange={(event) => setEventPublishImageFile(event.target.files?.[0] || null)} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#aaa39a", fontSize: "10px" }} />
-              {eventPublishImageFile && <div style={{ color: "#77736b", fontSize: "9px", marginTop: "6px" }}>Selecionada: {eventPublishImageFile.name}</div>}
+              <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: ".14em", marginBottom: "7px" }}>FOTO DO EVENTO</div>
+              <input type="file" accept="image/*" onChange={(event) => setEventPublishImageFile(event.target.files?.[0] || null)} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: "1px solid #292929", borderRadius: "10px", background: "#080808", color: "#f4ead7", fontSize: "10px" }} />
+              {eventPublishImageFile && <div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "6px" }}>Selecionada: {eventPublishImageFile.name}</div>}
             </label>
             {eventPublishStatus && <div style={{ marginTop: "15px", padding: "12px", border: "1px solid rgba(201,181,138,.24)", borderRadius: "9px", background: "rgba(201,181,138,.05)", color: "#c9b58a", fontSize: "10px", lineHeight: "1.5" }}>{eventPublishStatus}</div>}
             <button type="submit" disabled={eventPublishLoading} style={{ width: "100%", height: "50px", marginTop: "16px", border: "1px solid #c9b58a", borderRadius: "10px", background: "#c9b58a", color: "#080706", fontSize: "9px", fontWeight: 700, letterSpacing: "1.6px", cursor: eventPublishLoading ? "default" : "pointer", opacity: eventPublishLoading ? .6 : 1 }}>{eventPublishLoading ? "ENVIANDO..." : "ENVIAR PARA ANÁLISE"}</button>
@@ -14603,7 +14575,7 @@ const filteredConversations = conversations
           <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', width: '100%', maxWidth: '560px', height: '100dvh', overflowY: 'auto', background: 'radial-gradient(ellipse at 50% 5%, rgba(201,181,138,.12), transparent 42%), #050505' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 18px 12px', flexShrink: 0 }}>
               <button type="button" aria-label="Fechar" onClick={() => { setMoonStoryComposerOpen(false); resetMoonStoryComposer(); }} style={{ width: '38px', height: '38px', border: 0, borderRadius: '50%', background: 'rgba(255,255,255,.07)', color: '#f4ead7', fontSize: '23px', cursor: 'pointer' }}>×</button>
-              <div style={{ textAlign: 'center' }}><div style={{ color: '#d6bd80', fontSize: '10px', letterSpacing: '3px' }}>MOON</div><div style={{ color: '#aaa294', fontSize: '9px', marginTop: '3px', letterSpacing: '1px' }}>NOVO STORY</div></div>
+              <div style={{ textAlign: 'center' }}><div style={{ color: '#d6bd80', fontSize: '10px', letterSpacing: '3px' }}>MOON</div><div style={{ color: '#f4ead7', fontSize: '9px', marginTop: '3px', letterSpacing: '1px' }}>NOVO STORY</div></div>
               <div style={{ width: '38px' }} />
             </div>
 
@@ -14631,7 +14603,7 @@ const filteredConversations = conversations
               <label title="Abrir câmera" style={{ width: '72px', height: '72px', display: 'grid', placeItems: 'center', borderRadius: '50%', border: '2px solid #d6bd80', background: 'linear-gradient(145deg,#e9d6a2,#b99a5c)', boxShadow: '0 0 0 6px rgba(201,181,138,.09), 0 0 28px rgba(201,181,138,.12)', cursor: 'pointer' }}><span style={{ width: '54px', height: '54px', display: 'block', borderRadius: '50%', border: '2px solid #18150f', background: '#d8c28e' }} /><input type="file" accept="image/*,video/*" capture="environment" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; handleMoonStoryFile(file); }} style={{ display: 'none' }} /></label>
               <div style={{ width: '48px', color: '#8f8779', fontSize: '10px', lineHeight: 1.5, textAlign: 'center' }}>Câmera<br />ou galeria</div>
             </div> : <div style={{ padding: '12px 18px 28px' }}>
-              {moonStoryFile.type.startsWith('video/') ? <div style={{ padding: '13px 0 15px', borderBottom: '1px solid rgba(201,181,138,.12)', marginBottom: '14px' }}><div style={{ display: 'flex', justifyContent: 'space-between', color: '#d6bd80', fontSize: '11px', marginBottom: '9px' }}><span>AJUSTAR TRECHO</span><strong>{Math.max(1, Math.min(15, moonStoryTrimEnd - moonStoryTrimStart)).toFixed(0)}s / 15s</strong></div><label style={{ display: 'block', color: '#aaa294', fontSize: '10px' }}>Início · {moonStoryTrimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(0, moonStoryVideoDuration - 1)} step="0.1" value={moonStoryTrimStart} onChange={(event) => { const value = Number(event.target.value); setMoonStoryTrimStart(Math.min(value, Math.max(0, moonStoryTrimEnd - 1))); if (moonStoryVideoRef.current) moonStoryVideoRef.current.currentTime = value; }} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', margin: '8px 0 12px' }} /></label><label style={{ display: 'block', color: '#aaa294', fontSize: '10px' }}>Fim · {moonStoryTrimEnd.toFixed(1)}s<input type="range" min={Math.min(moonStoryVideoDuration, moonStoryTrimStart + 1)} max={Math.max(1, moonStoryVideoDuration)} step="0.1" value={moonStoryTrimEnd} onChange={(event) => setMoonStoryTrimEnd(Math.min(Number(event.target.value), moonStoryTrimStart + 15, moonStoryVideoDuration))} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', marginTop: '8px' }} /></label></div> : null}
+              {moonStoryFile.type.startsWith('video/') ? <div style={{ padding: '13px 0 15px', borderBottom: '1px solid rgba(201,181,138,.12)', marginBottom: '14px' }}><div style={{ display: 'flex', justifyContent: 'space-between', color: '#d6bd80', fontSize: '11px', marginBottom: '9px' }}><span>AJUSTAR TRECHO</span><strong>{Math.max(1, Math.min(15, moonStoryTrimEnd - moonStoryTrimStart)).toFixed(0)}s / 15s</strong></div><label style={{ display: 'block', color: '#f4ead7', fontSize: '10px' }}>Início · {moonStoryTrimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(0, moonStoryVideoDuration - 1)} step="0.1" value={moonStoryTrimStart} onChange={(event) => { const value = Number(event.target.value); setMoonStoryTrimStart(Math.min(value, Math.max(0, moonStoryTrimEnd - 1))); if (moonStoryVideoRef.current) moonStoryVideoRef.current.currentTime = value; }} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', margin: '8px 0 12px' }} /></label><label style={{ display: 'block', color: '#f4ead7', fontSize: '10px' }}>Fim · {moonStoryTrimEnd.toFixed(1)}s<input type="range" min={Math.min(moonStoryVideoDuration, moonStoryTrimStart + 1)} max={Math.max(1, moonStoryVideoDuration)} step="0.1" value={moonStoryTrimEnd} onChange={(event) => setMoonStoryTrimEnd(Math.min(Number(event.target.value), moonStoryTrimStart + 15, moonStoryVideoDuration))} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', marginTop: '8px' }} /></label></div> : null}
 
               <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '5px', marginBottom: '14px' }}>
                 {[['all','Todos'],['connections','Conexões'],['private','Círculo privado']].map(([value,label]) => <button type="button" key={value} onClick={() => setMoonStoryAudience(value)} style={{ flex: '0 0 auto', border: moonStoryAudience === value ? '1px solid #d6bd80' : '1px solid #302b22', borderRadius: '999px', padding: '10px 14px', background: moonStoryAudience === value ? 'rgba(201,181,138,.13)' : 'rgba(255,255,255,.025)', color: moonStoryAudience === value ? '#e7d3a0' : '#a49b8d', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' }}>{moonStoryAudience === value ? '✓ ' : ''}{label}</button>)}
@@ -14639,24 +14611,24 @@ const filteredConversations = conversations
               {moonStoryAudience === 'private' ? <div style={{ padding: '13px', borderRadius: '15px', background: '#11100d', marginBottom: '14px' }}><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '9px' }}><strong style={{ fontSize: '12px', fontWeight: 500 }}>Seu Círculo Privado</strong><span style={{ color: '#bda56e', fontSize: '10px' }}>{moonStoryPrivateIds.length} selecionados</span></div><div style={{ maxHeight: '125px', overflowY: 'auto' }}>{moonStoryConnections.length ? moonStoryConnections.map((person) => <label key={person.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 2px', color: '#c7c0b4', fontSize: '12px' }}><input type="checkbox" checked={moonStoryPrivateIds.includes(person.id)} onChange={(event) => setMoonStoryPrivateIds((current) => event.target.checked ? [...current, person.id] : current.filter((id) => id !== person.id))} style={{ accentColor: '#c9b58a' }} />{person.name || 'Perfil MOON'}</label>) : <div style={{ color: '#8e877b', fontSize: '11px', padding: '8px 0' }}>Nenhuma conexão encontrada para adicionar.</div>}</div></div> : null}
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}><span style={{ color: '#b9ad97', fontSize: '10px', letterSpacing: '1.2px' }}>EXPERIÊNCIA MOON</span><span style={{ color: '#6e665a', fontSize: '10px' }}>Opcional</span></div>
-              <div style={{ display: 'flex', gap: '9px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '9px' }}>{Object.entries(MOON_STORY_EXPERIENCES).map(([key, item]) => <button type="button" key={key} onClick={() => { setMoonStoryInteractionType(key); setMoonStoryInteractionPrompt(''); setMoonStoryInteractionOptions(['', '']); }} style={{ flex: '0 0 132px', textAlign: 'left', border: moonStoryInteractionType === key ? '1px solid #c9b58a' : '1px solid #2a261f', borderRadius: '14px', padding: '12px', background: moonStoryInteractionType === key ? 'linear-gradient(145deg,rgba(201,181,138,.14),rgba(201,181,138,.035))' : '#0d0d0c', color: moonStoryInteractionType === key ? '#e7d3a0' : '#aaa294', cursor: 'pointer' }}><div style={{ fontSize: '19px', marginBottom: '7px' }}>{key === 'none' ? '☾' : key === 'sintonia' ? '✧' : key === 'desafio' ? '◇' : '✉'}</div><strong style={{ display: 'block', fontSize: '11px', fontWeight: 500, marginBottom: '5px' }}>{item.label}</strong><span style={{ display: 'block', fontSize: '9px', lineHeight: 1.5, color: '#8c8375' }}>{item.description}</span></button>)}</div>
+              <div style={{ display: 'flex', gap: '9px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '9px' }}>{Object.entries(MOON_STORY_EXPERIENCES).map(([key, item]) => <button type="button" key={key} onClick={() => { setMoonStoryInteractionType(key); setMoonStoryInteractionPrompt(''); setMoonStoryInteractionOptions(['', '']); }} style={{ flex: '0 0 132px', textAlign: 'left', border: moonStoryInteractionType === key ? '1px solid #c9b58a' : '1px solid #2a261f', borderRadius: '14px', padding: '12px', background: moonStoryInteractionType === key ? 'linear-gradient(145deg,rgba(201,181,138,.14),rgba(201,181,138,.035))' : '#0d0d0c', color: moonStoryInteractionType === key ? '#e7d3a0' : '#aaa294', cursor: 'pointer' }}><div style={{ fontSize: '19px', marginBottom: '7px' }}>{key === 'none' ? '☾' : key === 'sintonia' ? '✧' : key === 'desafio' ? '◇' : '✉'}</div><strong style={{ display: 'block', fontSize: '11px', fontWeight: 500, marginBottom: '5px' }}>{item.label}</strong><span style={{ display: 'block', fontSize: '9px', lineHeight: 1.5, color: '#f4ead7' }}>{item.description}</span></button>)}</div>
               {moonStoryInteractionType !== 'none' ? <div style={{ padding: '12px 0 13px' }}><label style={{ display: 'block', color: '#b9ad97', fontSize: '10px', marginBottom: '7px' }}>{moonStoryInteractionType === 'bilhete' ? 'MENSAGEM-GUIA' : moonStoryInteractionType === 'sintonia' ? 'PERGUNTA DE SINTONIA' : 'DESAFIO PARA QUEM ASSISTIR'}</label><input value={moonStoryInteractionPrompt} onChange={(event) => setMoonStoryInteractionPrompt(event.target.value)} maxLength={180} placeholder={moonStoryInteractionType === 'bilhete' ? 'Que tipo de mensagem você quer receber?' : moonStoryInteractionType === 'sintonia' ? 'Ex.: Como seria um encontro perfeito?' : 'Ex.: Escolha uma ideia para nosso primeiro encontro'} style={{ width: '100%', boxSizing: 'border-box', border: 0, borderBottom: '1px solid #3a3327', padding: '10px 0', background: 'transparent', color: '#f4ead7', outline: 'none', font: 'inherit', fontSize: '12px' }} />{moonStoryInteractionType === 'desafio' ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '10px' }}>{moonStoryInteractionOptions.map((option, index) => <input key={index} value={option} onChange={(event) => setMoonStoryInteractionOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} maxLength={70} placeholder={`Opção ${index + 1}`} style={{ minWidth: 0, boxSizing: 'border-box', border: 0, borderBottom: '1px solid #3a3327', padding: '9px 0', background: 'transparent', color: '#f4ead7', outline: 'none', font: 'inherit', fontSize: '11px' }} />)}</div> : null}</div> : null}
 
               <div style={{ margin: '3px 0 10px', border: '1px solid rgba(201,181,138,.22)', borderRadius: '15px', background: 'linear-gradient(135deg,rgba(201,181,138,.08),rgba(255,255,255,.015))', overflow: 'hidden' }}>
                 <button type="button" onClick={() => setMoonStoryMusicOpen((open) => !open)} style={{ display: 'flex', alignItems: 'center', gap: '10px', width: '100%', border: 0, padding: '13px', background: 'transparent', color: '#f4ead7', textAlign: 'left', cursor: 'pointer' }}>
                   {moonStorySelectedMusic?.images?.XS || moonStorySelectedMusic?.images?.default ? <img src={moonStorySelectedMusic.images.XS || moonStorySelectedMusic.images.default} alt="" style={{ width: '38px', height: '38px', objectFit: 'cover', borderRadius: '9px' }} /> : <span style={{ width: '38px', height: '38px', display: 'grid', placeItems: 'center', borderRadius: '9px', background: 'rgba(201,181,138,.13)', color: '#d6bd80', fontSize: '19px' }}>♫</span>}
-                  <span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: 'block', fontSize: '11px', fontWeight: 600 }}>{moonStorySelectedMusic?.title || 'Adicionar música'}</strong><span style={{ display: 'block', marginTop: '4px', color: '#9c9385', fontSize: '10px' }}>{moonStorySelectedMusic ? (moonStorySelectedMusic.mainArtists || []).filter(Boolean).join(', ') || 'Artista não informado' : 'Biblioteca Epidemic Sound'}</span></span>
+                  <span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: 'block', fontSize: '11px', fontWeight: 600 }}>{moonStorySelectedMusic?.title || 'Adicionar música'}</strong><span style={{ display: 'block', marginTop: '4px', color: '#f4ead7', fontSize: '10px' }}>{moonStorySelectedMusic ? (moonStorySelectedMusic.mainArtists || []).filter(Boolean).join(', ') || 'Artista não informado' : 'Biblioteca Epidemic Sound'}</span></span>
                   {moonStorySelectedMusic ? <span style={{ color: '#d6bd80', fontSize: '10px' }}>✓ Selecionada</span> : <span style={{ color: '#d6bd80', fontSize: '18px' }}>＋</span>}
                 </button>
                 {moonStoryMusicOpen ? <div style={{ padding: '0 12px 12px' }}>
                   <form onSubmit={(event) => { event.preventDefault(); searchMoonStoryMusic(); }} style={{ display: 'flex', gap: '7px', marginBottom: '10px' }}><input value={moonStoryMusicQuery} onChange={(event) => setMoonStoryMusicQuery(event.target.value)} maxLength={100} placeholder="Buscar música ou artista" style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', border: '1px solid #393126', borderRadius: '10px', padding: '11px', background: '#0b0b0a', color: '#f4ead7', outline: 'none', font: 'inherit', fontSize: '11px' }} /><button type="submit" disabled={moonStoryMusicLoading} style={{ border: 0, borderRadius: '10px', padding: '0 14px', background: '#d6bd80', color: '#111', fontSize: '11px', fontWeight: 700, cursor: moonStoryMusicLoading ? 'wait' : 'pointer' }}>{moonStoryMusicLoading ? '…' : 'Buscar'}</button></form>
                   {moonStoryMusicError ? <div role="status" style={{ color: '#d7b8a9', fontSize: '10px', lineHeight: 1.5, margin: '7px 0' }}>{moonStoryMusicError}</div> : null}
-                  <div style={{ maxHeight: '245px', overflowY: 'auto' }}>{moonStoryMusicResults.map((track) => { const selected = moonStorySelectedMusic?.id === track.id; return <button key={track.id} type="button" onClick={() => { setMoonStorySelectedMusic(track); setMoonStoryMusicOpen(false); setMoonStoryMusicError(''); }} style={{ display: 'flex', alignItems: 'center', gap: '9px', width: '100%', padding: '9px 2px', border: 0, borderBottom: '1px solid rgba(201,181,138,.10)', background: selected ? 'rgba(201,181,138,.09)' : 'transparent', color: '#f4ead7', textAlign: 'left', cursor: 'pointer' }}>{track.images?.XS || track.images?.default ? <img src={track.images.XS || track.images.default} alt="" loading="lazy" style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} /> : <span style={{ width: '42px', height: '42px', borderRadius: '8px', display: 'grid', placeItems: 'center', background: '#171511', color: '#d6bd80' }}>♫</span>}<span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px' }}>{track.title || 'Faixa sem título'}</strong><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '4px', color: '#9c9385', fontSize: '10px' }}>{(track.mainArtists || []).filter(Boolean).join(', ') || 'Artista não informado'} · {track.length ? `${Math.floor(track.length / 60)}:${String(track.length % 60).padStart(2, '0')}` : 'Duração indisponível'}</span></span><span style={{ color: selected ? '#d6bd80' : '#8f8779', fontSize: '12px' }}>{selected ? '✓' : '＋'}</span></button>; })}</div>
+                  <div style={{ maxHeight: '245px', overflowY: 'auto' }}>{moonStoryMusicResults.map((track) => { const selected = moonStorySelectedMusic?.id === track.id; return <button key={track.id} type="button" onClick={() => { setMoonStorySelectedMusic(track); setMoonStoryMusicOpen(false); setMoonStoryMusicError(''); }} style={{ display: 'flex', alignItems: 'center', gap: '9px', width: '100%', padding: '9px 2px', border: 0, borderBottom: '1px solid rgba(201,181,138,.10)', background: selected ? 'rgba(201,181,138,.09)' : 'transparent', color: '#f4ead7', textAlign: 'left', cursor: 'pointer' }}>{track.images?.XS || track.images?.default ? <img src={track.images.XS || track.images.default} alt="" loading="lazy" style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} /> : <span style={{ width: '42px', height: '42px', borderRadius: '8px', display: 'grid', placeItems: 'center', background: '#171511', color: '#d6bd80' }}>♫</span>}<span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px' }}>{track.title || 'Faixa sem título'}</strong><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '4px', color: '#f4ead7', fontSize: '10px' }}>{(track.mainArtists || []).filter(Boolean).join(', ') || 'Artista não informado'} · {track.length ? `${Math.floor(track.length / 60)}:${String(track.length % 60).padStart(2, '0')}` : 'Duração indisponível'}</span></span><span style={{ color: selected ? '#d6bd80' : '#8f8779', fontSize: '12px' }}>{selected ? '✓' : '＋'}</span></button>; })}</div>
                   {moonStorySelectedMusic ? <button type="button" onClick={() => setMoonStorySelectedMusic(null)} style={{ marginTop: '9px', border: 0, background: 'transparent', color: '#c7a7a0', fontSize: '10px', cursor: 'pointer' }}>Remover música selecionada</button> : null}
                   <div style={{ color: '#756e62', fontSize: '9px', lineHeight: 1.5, marginTop: '9px' }}>Seleção de catálogo em fase de protótipo. A publicação com música depende da confirmação da licença comercial.</div>
                 </div> : null}
               </div>
-              <button type="button" onClick={() => setMoonStoryCaptionOpen((open) => !open)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', border: 0, padding: '11px 0', background: 'transparent', color: '#aaa294', textAlign: 'left', fontSize: '11px', cursor: 'pointer' }}><span style={{ color: '#d6bd80', fontSize: '16px' }}>Aa</span>{moonStoryCaptionOpen ? 'Ocultar texto' : (moonStoryCaption ? 'Editar texto do Story' : 'Adicionar texto ao Story')}<span style={{ marginLeft: 'auto' }}>{moonStoryCaptionOpen ? '⌃' : '⌄'}</span></button>
+              <button type="button" onClick={() => setMoonStoryCaptionOpen((open) => !open)} style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', border: 0, padding: '11px 0', background: 'transparent', color: '#f4ead7', textAlign: 'left', fontSize: '11px', cursor: 'pointer' }}><span style={{ color: '#d6bd80', fontSize: '16px' }}>Aa</span>{moonStoryCaptionOpen ? 'Ocultar texto' : (moonStoryCaption ? 'Editar texto do Story' : 'Adicionar texto ao Story')}<span style={{ marginLeft: 'auto' }}>{moonStoryCaptionOpen ? '⌃' : '⌄'}</span></button>
               {moonStoryCaptionOpen ? <textarea value={moonStoryCaption} onChange={(event) => setMoonStoryCaption(event.target.value)} maxLength={500} rows={2} placeholder="Escreva algo para acompanhar seu momento..." style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', border: 0, borderBottom: '1px solid #3a3327', padding: '10px 0', background: 'transparent', color: '#f4ead7', outline: 'none', font: 'inherit', fontSize: '12px', marginBottom: '12px' }} /> : null}
               {moonStoryFeedback ? <div role="status" style={{ color: '#e2b7a8', fontSize: '11px', lineHeight: 1.5, margin: '7px 0 10px' }}>{moonStoryFeedback}</div> : null}
               <button type="button" disabled={!moonStoryFile || moonStoryPublishing} onClick={publishMoonStory} style={{ position: 'sticky', bottom: 0, width: '100%', border: 0, borderRadius: '999px', padding: '15px', marginTop: '5px', background: '#d6bd80', color: '#111', fontSize: '11px', fontWeight: 700, letterSpacing: '.7px', cursor: moonStoryPublishing ? 'wait' : 'pointer', opacity: moonStoryPublishing ? .65 : 1, boxShadow: '0 8px 30px rgba(0,0,0,.45)' }}>{moonStoryPublishing ? 'PUBLICANDO...' : 'Compartilhar Story  ↗'}</button>
@@ -14674,7 +14646,7 @@ const filteredConversations = conversations
             <button type="button" aria-label="Próximo Story" onClick={(event) => { event.stopPropagation(); moveMoonStory(1); }} style={{ position: 'absolute', top: '42%', right: '5px', zIndex: 2, width: '30px', height: '48px', border: 0, borderRadius: '8px', background: 'rgba(0,0,0,.25)', color: 'rgba(255,255,255,.72)', fontSize: '24px', cursor: 'pointer' }}>›</button>
             {moonStoryViewerPaused ? <div style={{ position: 'absolute', top: '44%', left: '0', right: '0', textAlign: 'center', pointerEvents: 'none', color: '#fff', textShadow: '0 2px 12px #000' }}><span style={{ fontSize: '38px' }}>Ⅱ</span><div style={{ fontSize: '9px', letterSpacing: '2px', marginTop: '5px' }}>PAUSADO · TOQUE PARA CONTINUAR</div></div> : null}
             {moonStoryViewer.caption ? <div style={{ position: 'absolute', left: '14px', right: '14px', bottom: '190px', color: '#fff', fontSize: '13px', textShadow: '0 2px 10px #000', pointerEvents: 'none' }}>{moonStoryViewer.caption}</div> : null}
-            {moonStoryViewer.music_title ? <div style={{ position: 'absolute', left: '14px', right: '14px', bottom: moonStoryViewer.caption ? '224px' : '190px', display: 'flex', alignItems: 'center', gap: '8px', maxWidth: 'calc(100% - 28px)', padding: '8px 11px', borderRadius: '12px', background: 'rgba(0,0,0,.62)', border: '1px solid rgba(214,189,128,.35)', color: '#f4ead7', pointerEvents: 'none', backdropFilter: 'blur(8px)' }}>{moonStoryViewer.music_cover_url ? <img src={moonStoryViewer.music_cover_url} alt="" style={{ width: '30px', height: '30px', borderRadius: '6px', objectFit: 'cover' }} /> : <span style={{ color: '#d6bd80' }}>♫</span>}<span style={{ minWidth: 0 }}><strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '10px' }}>{moonStoryViewer.music_title}</strong><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '3px', color: '#c8bdab', fontSize: '9px' }}>{moonStoryViewer.music_artist || 'Epidemic Sound'}</span></span></div> : null}
+            {moonStoryViewer.music_title ? <div style={{ position: 'absolute', left: '14px', right: '14px', bottom: moonStoryViewer.caption ? '224px' : '190px', display: 'flex', alignItems: 'center', gap: '8px', maxWidth: 'calc(100% - 28px)', padding: '8px 11px', borderRadius: '12px', background: 'rgba(0,0,0,.62)', border: '1px solid rgba(214,189,128,.35)', color: '#f4ead7', pointerEvents: 'none', backdropFilter: 'blur(8px)' }}>{moonStoryViewer.music_cover_url ? <img src={moonStoryViewer.music_cover_url} alt="" style={{ width: '30px', height: '30px', borderRadius: '6px', objectFit: 'cover' }} /> : <span style={{ color: '#d6bd80' }}>♫</span>}<span style={{ minWidth: 0 }}><strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '10px' }}>{moonStoryViewer.music_title}</strong><span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '3px', color: '#f4ead7', fontSize: '9px' }}>{moonStoryViewer.music_artist || 'Epidemic Sound'}</span></span></div> : null}
             {moonStoryViewer.interaction_type && moonStoryViewer.interaction_type !== 'none' && moonStoryViewer.user_id !== currentUserId ? <div onClick={(event) => { event.stopPropagation(); if (!moonStoryInteractionActive) { setMoonStoryInteractionActive(true); const video = moonStoryVideoRef.current; if (video) video.pause(); } }} onFocusCapture={() => { setMoonStoryInteractionActive(true); const video = moonStoryVideoRef.current; if (video) video.pause(); }} style={{ position: 'absolute', left: `${Math.max(12, Math.min(88, Number(moonStoryViewer.interaction_config?.position?.x ?? 50)))}%`, top: `${Math.max(12, Math.min(76, Number(moonStoryViewer.interaction_config?.position?.y ?? 50)))}%`, transform: 'translate(-50%, -50%)', width: 'min(82%, 310px)', padding: '13px', borderRadius: '15px', border: '1px solid rgba(214,189,128,.75)', background: 'rgba(8,8,8,.91)', color: '#f4ead7', textAlign: 'center', boxShadow: '0 8px 28px rgba(0,0,0,.35)', zIndex: 3 }}>
               <div style={{ color: '#d6bd80', fontSize: '8px', letterSpacing: '1.4px', marginBottom: '6px' }}>{MOON_STORY_EXPERIENCES[moonStoryViewer.interaction_type]?.label?.toUpperCase()}</div>
               <div style={{ fontSize: '12px', lineHeight: 1.4, marginBottom: '9px' }}>{moonStoryViewer.interaction_config?.prompt}</div>
@@ -14705,6 +14677,19 @@ const filteredConversations = conversations
                 <div className="moon-logo">MOON</div>
                 <p className="moon-tagline">FIND YOUR NIGHT.</p>
               </div>
+
+              {showAccountWelcomePanel && (
+                <div style={{ width: "100%", maxWidth: "680px", boxSizing: "border-box", margin: "0 auto 22px", padding: "20px", border: "1px solid rgba(201,181,138,.42)", borderRadius: "20px", background: "linear-gradient(145deg, rgba(201,181,138,.10), rgba(12,12,12,.96))" }}>
+                  <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px", marginBottom: "8px" }}>BEM-VINDO À MOON</div>
+                  <h3 style={{ color: "#f4ead7", fontSize: "17px", fontWeight: 500, margin: "0 0 7px" }}>Deixe a MOON sempre por perto.</h3>
+                  <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.65, margin: "0 0 15px" }}>Ative as notificações para não perder mensagens e conexões. Adicione também a MOON à tela inicial para acessar mais rápido.</p>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "9px" }}>
+                    <button type="button" onClick={toggleSiteNotifications} style={{ minHeight: "44px", padding: "8px 10px", border: "1px solid #c9b58a", borderRadius: "999px", background: siteNotificationsEnabled ? "rgba(201,181,138,.10)" : "#c9b58a", color: siteNotificationsEnabled ? "#c9b58a" : "#090909", fontSize: "9px", fontWeight: 700, letterSpacing: ".6px", cursor: "pointer" }}>{siteNotificationsEnabled ? "NOTIFICAÇÕES ATIVAS" : "ATIVAR NOTIFICAÇÕES"}</button>
+                    <button type="button" onClick={handleInstallMoon} style={{ minHeight: "44px", padding: "8px 10px", border: "1px solid rgba(201,181,138,.65)", borderRadius: "999px", background: "rgba(201,181,138,.06)", color: "#c9b58a", fontSize: "9px", fontWeight: 700, letterSpacing: ".6px", cursor: "pointer" }}>ADICIONAR À TELA INICIAL</button>
+                  </div>
+                  <button type="button" onClick={() => setShowAccountWelcomePanel(false)} style={{ display: "block", margin: "12px auto 0", padding: "5px 12px", border: 0, background: "transparent", color: "#f4ead7", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>FAZER ISSO DEPOIS</button>
+                </div>
+              )}
 
               {(() => {
                 const primaryPhoto = photos.find((photo) => photo.is_primary) || photos[0];
@@ -14742,7 +14727,7 @@ const filteredConversations = conversations
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "4px" }}>
                         {profileStats.map((stat) => <button key={stat.label} type="button" onClick={stat.action || undefined} style={{ minWidth: 0, padding: "8px 2px", border: 0, background: "transparent", color: "#f4ead7", cursor: stat.action ? "pointer" : "default" }}>
                           <strong style={{ display: "block", fontSize: "clamp(17px, 4vw, 23px)", fontWeight: 600, lineHeight: 1.3 }}>{stat.value}</strong>
-                          <span style={{ display: "block", color: "#aaa398", fontSize: "clamp(8px, 2vw, 10px)", marginTop: "4px" }}>{stat.label}</span>
+                          <span style={{ display: "block", color: "#f4ead7", fontSize: "clamp(8px, 2vw, 10px)", marginTop: "4px" }}>{stat.label}</span>
                         </button>)}
                       </div>
                     </div>
@@ -14754,13 +14739,13 @@ const filteredConversations = conversations
                       <div style={{ minWidth: 0, paddingTop: "1px" }}>
                         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 9px", color: "#d2cabe", fontSize: "11px", lineHeight: 1.6 }}>
                           {profileForm.profession && <span style={{ color: "#c9b58a", fontWeight: 600 }}>{profileForm.profession}</span>}
-                          {profileForm.city && <><span style={{ color: "#625a4b" }}>•</span><span>{profileForm.city}</span></>}
-                          {profileForm.education && <><span style={{ color: "#625a4b" }}>•</span><span>{profileForm.education}</span></>}
-                          {!profileForm.profession && !profileForm.city && !profileForm.education && <span style={{ color: "#77736b" }}>Adicione suas principais informações ao perfil.</span>}
+                          {profileForm.city && <><span style={{ color: "#f4ead7" }}>•</span><span>{profileForm.city}</span></>}
+                          {profileForm.education && <><span style={{ color: "#f4ead7" }}>•</span><span>{profileForm.education}</span></>}
+                          {!profileForm.profession && !profileForm.city && !profileForm.education && <span style={{ color: "#f4ead7" }}>Adicione suas principais informações ao perfil.</span>}
                         </div>
                         {profileForm.bio
                           ? <p style={{ margin: "8px 0 0", color: "#d2cabe", fontSize: "13px", lineHeight: 1.65, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{profileForm.bio}</p>
-                          : <button type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} style={{ display: "block", padding: 0, marginTop: "8px", border: 0, background: "transparent", color: "#8f897f", fontSize: "12px", lineHeight: 1.6, textAlign: "left", cursor: "pointer" }}>Adicione uma bio e conte um pouco sobre você.</button>}
+                          : <button type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} style={{ display: "block", padding: 0, marginTop: "8px", border: 0, background: "transparent", color: "#f4ead7", fontSize: "12px", lineHeight: 1.6, textAlign: "left", cursor: "pointer" }}>Adicione uma bio e conte um pouco sobre você.</button>}
                       </div>
                     </div>
 
@@ -14774,25 +14759,25 @@ const filteredConversations = conversations
                         <div style={{ width: "62px", height: "62px", padding: "2px", borderRadius: "50%", border: "1px solid #75603a", margin: "0 auto 7px", boxSizing: "border-box" }}>
                           <img src={photo.publicUrl} alt="Foto do perfil" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", display: "block" }} />
                         </div>
-                        <span style={{ display: "block", color: "#9a9387", fontSize: "9px" }}>{index === 0 ? "Principal" : `Foto ${index + 1}`}</span>
+                        <span style={{ display: "block", color: "#f4ead7", fontSize: "9px" }}>{index === 0 ? "Principal" : `Foto ${index + 1}`}</span>
                       </div>)}
                       {photos.length < 3 && <button type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} style={{ flex: "0 0 68px", border: 0, background: "transparent", color: "#c9b58a", cursor: "pointer", textAlign: "center" }}>
                         <span style={{ display: "grid", placeItems: "center", width: "62px", height: "62px", margin: "0 auto 7px", border: "1px dashed #5b4b30", borderRadius: "50%", fontSize: "24px" }}>＋</span>
-                        <span style={{ fontSize: "9px", color: "#9a9387" }}>Adicionar</span>
+                        <span style={{ fontSize: "9px", color: "#f4ead7" }}>Adicionar</span>
                       </button>}
                     </div>
 
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", borderBottom: "1px solid #25221c" }}>
                       <button type="button" onClick={() => setOwnProfileGridTab("posts")} style={{ height: "48px", border: 0, borderBottom: ownProfileGridTab === "posts" ? "2px solid #c9b58a" : "2px solid transparent", background: "transparent", color: ownProfileGridTab === "posts" ? "#c9b58a" : "#77736b", fontSize: "11px", cursor: "pointer" }}><span style={{ fontSize: "16px" }}>▦</span><span style={{ marginLeft: "7px", letterSpacing: ".7px" }}>PUBLICAÇÕES</span></button>
                       <button type="button" onClick={() => setOwnProfileGridTab("photos")} style={{ height: "48px", border: 0, borderBottom: ownProfileGridTab === "photos" ? "2px solid #c9b58a" : "2px solid transparent", background: "transparent", color: ownProfileGridTab === "photos" ? "#c9b58a" : "#77736b", fontSize: "11px", cursor: "pointer" }}><span style={{ fontSize: "15px" }}>▧</span></button>
-                      <button type="button" onClick={() => { setOwnProfileGridTab("tagged"); setMessage(""); }} style={{ height: "48px", border: 0, borderBottom: ownProfileGridTab === "tagged" ? "2px solid #c9b58a" : "2px solid transparent", background: "transparent", color: ownProfileGridTab === "tagged" ? "#c9b58a" : "#77736b", fontSize: "11px", cursor: "pointer" }}><span style={{ fontSize: "16px" }}>♙</span></button>
+                      <button type="button" onClick={() => { setOwnProfileGridTab("tagged"); setMessage(""); }} style={{ height: "48px", border: 0, borderBottom: ownProfileGridTab === "tagged" ? "2px solid #c9b58a" : "2px solid transparent", background: "transparent", color: ownProfileGridTab === "tagged" ? "#c9b58a" : "#77736b", fontSize: "11px", cursor: "pointer" }}><span style={{ fontSize: "16px" }}>🔒</span></button>
                     </div>
 
-                    {ownProfileGridTab === "tagged" ? <div style={{ padding: "44px 16px", textAlign: "center", color: "#77736b", fontSize: "12px" }}>As publicações em que você for marcado aparecerão aqui futuramente.</div>
+                    {ownProfileGridTab === "tagged" ? <div style={{ padding: "44px 16px", textAlign: "center", color: "#f4ead7", fontSize: "12px" }}>As publicações em que você for marcado aparecerão aqui futuramente.</div>
                     : ownProfileGridTab === "photos" ? <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "3px", marginTop: "3px" }}>
                       {photos.map((photo, index) => <button key={photo.id || index} type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} style={{ padding: 0, aspectRatio: "1", border: 0, background: "#15130f", cursor: "pointer" }}><img src={photo.publicUrl} alt="Foto do perfil" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} /></button>)}
                     </div>
-                    : ownProfilePostsLoading ? <div style={{ padding: "48px 12px", textAlign: "center", color: "#8f897f", fontSize: "12px" }}>Carregando suas publicações...</div>
+                    : ownProfilePostsLoading ? <div style={{ padding: "48px 12px", textAlign: "center", color: "#f4ead7", fontSize: "12px" }}>Carregando suas publicações...</div>
                     : ownProfilePostsError ? <div style={{ padding: "30px 12px", textAlign: "center", color: "#b99b8b", fontSize: "11px", lineHeight: 1.6 }}>{ownProfilePostsError}</div>
                     : ownProfilePosts.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "3px", marginTop: "3px" }}>
                       {ownProfilePosts.map((post) => <button key={post.id} type="button" onClick={() => openOwnProfilePost(post)} aria-label="Abrir publicação" style={{ position: "relative", padding: 0, aspectRatio: "1", border: 0, background: "#15130f", overflow: "hidden", cursor: "pointer" }}>
@@ -14803,7 +14788,7 @@ const filteredConversations = conversations
                     : <div style={{ padding: "42px 18px", textAlign: "center" }}>
                       <div style={{ width: "62px", height: "62px", display: "grid", placeItems: "center", margin: "0 auto 14px", border: "1px solid #51452f", borderRadius: "50%", color: "#c9b58a", fontSize: "25px" }}>▦</div>
                       <div style={{ color: "#f4ead7", fontSize: "15px", fontWeight: 650 }}>Compartilhe seu primeiro momento</div>
-                      <p style={{ color: "#8f897f", fontSize: "12px", lineHeight: 1.7, maxWidth: "280px", margin: "8px auto 16px" }}>Suas publicações aparecerão aqui em uma grade, para quem visitar seu perfil.</p>
+                      <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.7, maxWidth: "280px", margin: "8px auto 16px" }}>Suas publicações aparecerão aqui em uma grade, para quem visitar seu perfil.</p>
                       <button type="button" onClick={() => { setScreen("inside"); setDiscoveryTab("feed"); setMessage(""); }} style={{ border: "1px solid #c9b58a", borderRadius: "10px", padding: "11px 17px", background: "#c9b58a", color: "#111", fontSize: "10px", fontWeight: 750, cursor: "pointer" }}>CRIAR PUBLICAÇÃO</button>
                     </div>}
 
@@ -14822,7 +14807,7 @@ const filteredConversations = conversations
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", padding: "15px 17px", borderBottom: "1px solid #25221c" }}>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ color: "#f4ead7", fontSize: "13px", fontWeight: 650 }}>{profileDisplayName || "Seu perfil"}</div>
-                            <div style={{ color: "#8f897f", fontSize: "10px", marginTop: "4px" }}>{ownProfilePostSelected.created_at ? new Date(ownProfilePostSelected.created_at).toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" }) : "Publicação MOON"}</div>
+                            <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "4px" }}>{ownProfilePostSelected.created_at ? new Date(ownProfilePostSelected.created_at).toLocaleString("pt-BR", { dateStyle: "medium", timeStyle: "short" }) : "Publicação MOON"}</div>
                           </div>
                           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
                             {ownProfilePostSelected.user_id === currentUserId && <button type="button" disabled={Boolean(moonPostDeleting[ownProfilePostSelected.id])} onClick={() => deleteMoonPost(ownProfilePostSelected)} style={{ border: "1px solid rgba(224,110,110,.38)", borderRadius: "9px", padding: "9px 10px", background: "rgba(100,25,25,.16)", color: "#e6a0a0", fontSize: "10px", fontWeight: 700, cursor: moonPostDeleting[ownProfilePostSelected.id] ? "wait" : "pointer" }}>{moonPostDeleting[ownProfilePostSelected.id] ? "EXCLUINDO..." : "EXCLUIR"}</button>}
@@ -14840,7 +14825,7 @@ const filteredConversations = conversations
                             </button>
                             <span style={{ color: "#c9b58a", fontSize: "12px" }}>💬 {(ownProfilePostSelected.comments || []).length} comentários</span>
                           </div>
-                          {ownProfilePostSelected.socialLoading ? <div style={{ color: "#8f897f", fontSize: "11px", padding: "8px 0" }}>Carregando interações...</div> : null}
+                          {ownProfilePostSelected.socialLoading ? <div style={{ color: "#f4ead7", fontSize: "11px", padding: "8px 0" }}>Carregando interações...</div> : null}
                           {ownProfilePostSelected.socialError ? <div style={{ color: "#d9a5a5", fontSize: "11px", padding: "8px 0" }}>{ownProfilePostSelected.socialError}</div> : null}
                           {!ownProfilePostSelected.socialLoading && <>
                             {(ownProfilePostSelected.comments || []).length ? <div style={{ display: "grid", gap: "10px", marginBottom: "14px" }}>
@@ -14848,7 +14833,7 @@ const filteredConversations = conversations
                                 <div key={comment.id} style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "12px", width: "100%", textAlign: "left", padding: "9px 0", borderBottom: "1px solid #24211d" }}>
                                   <div style={{ minWidth: 0, flex: 1, color: "#d9d1c3", fontSize: "12px", lineHeight: 1.6, overflowWrap: "anywhere", textAlign: "left" }}>
                                     <div><strong style={{ color: "#c9b58a", marginRight: "6px" }}>{comment.author?.name || "Perfil MOON"}</strong>{comment.content}</div>
-                                    <div style={{ color: "#77736b", fontSize: "9px", marginTop: "3px", textAlign: "left" }}>{comment.created_at ? new Date(comment.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Agora"}</div>
+                                    <div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "3px", textAlign: "left" }}>{comment.created_at ? new Date(comment.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Agora"}</div>
                                   </div>
                                   {(comment.user_id === currentUserId || ownProfilePostSelected.user_id === currentUserId) && (
                                     <button type="button" title="Excluir comentário" aria-label="Excluir comentário" disabled={Boolean(ownProfileCommentDeleting[comment.id])} onClick={() => deleteOwnProfilePostComment(comment)} style={{ flexShrink: 0, border: 0, background: "transparent", color: "#a49a8a", padding: "5px", cursor: "pointer", opacity: ownProfileCommentDeleting[comment.id] ? .45 : 1 }}>
@@ -14857,7 +14842,7 @@ const filteredConversations = conversations
                                   )}
                                 </div>
                               ))}
-                            </div> : <div style={{ color: "#77736b", fontSize: "11px", marginBottom: "14px" }}>Ainda não há comentários. Seja o primeiro.</div>}
+                            </div> : <div style={{ color: "#f4ead7", fontSize: "11px", marginBottom: "14px" }}>Ainda não há comentários. Seja o primeiro.</div>}
                             <form onSubmit={(event) => { event.preventDefault(); submitOwnProfilePostComment(); }} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                               <input value={moonPostCommentDrafts[ownProfilePostSelected.id] || ""} onChange={(event) => setMoonPostCommentDrafts((current) => ({ ...current, [ownProfilePostSelected.id]: event.target.value }))} maxLength={1000} placeholder="Escreva um comentário..." style={{ flex: 1, minWidth: 0, border: "1px solid #302a20", borderRadius: "9px", padding: "11px", background: "#080808", color: "#f4ead7", font: "inherit", fontSize: "12px" }} />
                               <button type="submit" disabled={!(moonPostCommentDrafts[ownProfilePostSelected.id] || "").trim() || Boolean(moonPostCommentLoading[ownProfilePostSelected.id])} style={{ border: "1px solid #c9b58a", borderRadius: "9px", padding: "10px 12px", background: "#c9b58a", color: "#111", fontSize: "10px", fontWeight: 700, cursor: "pointer", opacity: moonPostCommentLoading[ownProfilePostSelected.id] ? .6 : 1 }}>{moonPostCommentLoading[ownProfilePostSelected.id] ? "..." : "ENVIAR"}</button>
@@ -14999,7 +14984,7 @@ const filteredConversations = conversations
                       className="form-subtitle"
                       style={{
                         margin: 0,
-                        color: "#8f897f",
+                        color: "#f4ead7",
                       }}
                     >
                       O nome pode ter no máximo 8 caracteres.
@@ -15154,7 +15139,7 @@ const filteredConversations = conversations
                       fontSize: "13px",
                     }}
                   />
-                  <p style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.6", margin: "7px 0 0" }}>Seu Instagram ficará visível no perfil para quem você decidir conhecer.</p>
+                  <p style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.6", margin: "7px 0 0" }}>Seu Instagram ficará visível no perfil para quem você decidir conhecer.</p>
                 </div>
 
                 {[
@@ -15346,7 +15331,7 @@ const filteredConversations = conversations
                 <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "3px", marginBottom: "15px" }}>
                   NENHUMA CONEXÃO
                 </p>
-                <p style={{ color: "#77736b", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto" }}>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto" }}>
                   Quando houver uma conexão mútua, ela aparecerá aqui.
                 </p>
               </div>
@@ -15371,7 +15356,7 @@ const filteredConversations = conversations
                       {profile.photoUrl ? (
                         <img src={captureShieldActive ? undefined : profile.photoUrl} alt={profile.name || "Perfil"} {...protectedMediaProps} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                       ) : (
-                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#77736b", fontSize: "10px", letterSpacing: "1px" }}>
+                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#f4ead7", fontSize: "10px", letterSpacing: "1px" }}>
                           SEM FOTO
                         </div>
                       )}
@@ -15393,7 +15378,7 @@ const filteredConversations = conversations
               <div style={{ textAlign: "center", padding: "70px 20px", border: "1px solid #191919", background: "#0b0b0b", borderRadius: "10px" }}>
                 <div style={{ color: "#c9b58a", fontSize: "22px", marginBottom: "16px" }}>◉</div>
                 <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "3px", marginBottom: "15px" }}>ACESSO PRIVADO</p>
-                <p style={{ color: "#77736b", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto 20px" }}>Descubra quem demonstrou interesse e abriu seu perfil.</p>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto 20px" }}>Descubra quem demonstrou interesse e abriu seu perfil.</p>
                 <button
                   type="button"
                   onClick={startProfileViewCheckout}
@@ -15419,7 +15404,7 @@ const filteredConversations = conversations
             ) : viewedProfiles.length === 0 ? (
               <div style={{ textAlign: "center", padding: "70px 20px", border: "1px solid #191919", background: "#0b0b0b", borderRadius: "10px" }}>
                 <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "3px", marginBottom: "15px" }}>NINGUÉM VIU VOCÊ AINDA</p>
-                <p style={{ color: "#77736b", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto" }}>Quando alguém abrir seu perfil, essa pessoa aparecerá aqui.</p>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto" }}>Quando alguém abrir seu perfil, essa pessoa aparecerá aqui.</p>
               </div>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" }}>
@@ -15429,7 +15414,7 @@ const filteredConversations = conversations
                       {profile.photoUrl ? (
                         <img src={captureShieldActive ? undefined : profile.photoUrl} alt={profile.name || "Perfil"} {...protectedMediaProps} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
                       ) : (
-                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#77736b", fontSize: "10px", letterSpacing: "1px" }}>SEM FOTO</div>
+                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#f4ead7", fontSize: "10px", letterSpacing: "1px" }}>SEM FOTO</div>
                       )}
                     </div>
                     <div style={{ padding: "10px" }}>
@@ -15448,7 +15433,7 @@ const filteredConversations = conversations
               <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "3px", marginBottom: "15px" }}>
                 NENHUM INTERESSE
               </p>
-              <p style={{ color: "#77736b", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto" }}>
+              <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", maxWidth: "400px", margin: "0 auto" }}>
                 Aqui aparecem as pessoas que demonstraram interesse em você.
               </p>
             </div>
@@ -15517,7 +15502,7 @@ const filteredConversations = conversations
 
             <p
               style={{
-                color: "#77736b",
+                color: "#f4ead7",
                 fontSize: "11px",
                 letterSpacing: "2px",
                 marginTop: "20px",
@@ -15620,7 +15605,7 @@ const filteredConversations = conversations
 
               <p
                 style={{
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "12px",
                   lineHeight: "1.7",
                   maxWidth: "400px",
@@ -15742,7 +15727,7 @@ const filteredConversations = conversations
 
                       <div
                         style={{
-                          color: "#77736b",
+                          color: "#f4ead7",
                           fontSize: "10px",
                           marginTop: "6px",
                           overflow: "hidden",
@@ -15778,7 +15763,7 @@ const filteredConversations = conversations
                         </span>
 
                         {conversation.distanceKm !== null && (
-                          <span style={{ color: "#77736b" }}>
+                          <span style={{ color: "#f4ead7" }}>
                             · {formatDistance(conversation.distanceKm)}
                           </span>
                         )}
@@ -15815,7 +15800,7 @@ const filteredConversations = conversations
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          color: "#77736b",
+                          color: "#f4ead7",
                           fontSize: "14px",
                           cursor: "pointer",
                           userSelect: "none",
@@ -16042,12 +16027,26 @@ const filteredConversations = conversations
 
             <div
               style={{
-                width: "62px",
+                width: "90px",
                 position: "relative",
                 display: "flex",
                 justifyContent: "flex-end",
               }}
             >
+              <button
+                type="button"
+                onClick={openPrivateVault}
+                aria-label="Abrir MOON Private"
+                title="MOON Private"
+                style={{ width: "38px", height: "38px", border: "1px solid #c9b58a", background: "transparent", color: "#c9b58a", cursor: "pointer", fontSize: "17px", marginRight: "7px" }}
+              >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ display: "block", margin: "auto" }}>
+                  <rect x="5" y="10" width="14" height="11" rx="2.2" stroke="currentColor" strokeWidth="1.55" />
+                  <path d="M8 10V7.4a4 4 0 0 1 8 0V10" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" />
+                  <circle cx="12" cy="15.3" r="1.15" fill="currentColor" />
+                  <path d="M12 16.4v1.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+                </svg>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowChatMenu((value) => !value)}
@@ -16151,7 +16150,7 @@ const filteredConversations = conversations
               </div>
               <div
                 style={{
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "11px",
                   lineHeight: "1.6",
                   marginBottom: "12px",
@@ -16219,7 +16218,7 @@ const filteredConversations = conversations
               <div style={{ color: "#c9b58a", fontSize: "10px", letterSpacing: "1.4px", marginBottom: "8px" }}>
                 ⚠️ ESSA MENSAGEM PODE SER OFENSIVA.
               </div>
-              <div style={{ color: "#77736b", fontSize: "10px", lineHeight: "1.6", marginBottom: "12px" }}>
+              <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.6", marginBottom: "12px" }}>
                 Revise a mensagem antes de enviar. Você pode editar ou continuar mesmo assim.
               </div>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -16233,7 +16232,7 @@ const filteredConversations = conversations
                 <button
                   type="button"
                   onClick={() => { setOffensiveWarning(false); setOffensivePendingContent(""); setChatText(offensivePendingContent); }}
-                  style={{ minHeight: "38px", border: "1px solid #292929", background: "transparent", color: "#77736b", padding: "0 14px", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}
+                  style={{ minHeight: "38px", border: "1px solid #292929", background: "transparent", color: "#f4ead7", padding: "0 14px", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}
                 >
                   EDITAR
                 </button>
@@ -16259,7 +16258,7 @@ const filteredConversations = conversations
                 style={{
                   margin: "auto",
                   textAlign: "center",
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "11px",
                   letterSpacing: "1px",
                 }}
@@ -16267,7 +16266,7 @@ const filteredConversations = conversations
                 INÍCIO DA CONVERSA
               </div>
             ) : (
-              chatMessages.map((chatMessage) => (
+              [...new Map(chatMessages.map((message) => [message.id, message])).values()].map((chatMessage) => (
                 <React.Fragment key={chatMessage.id}>
                   {chatUnreadDividerMessageId === chatMessage.id && (
                     <div
@@ -16435,6 +16434,14 @@ const filteredConversations = conversations
                     <div style={{ fontStyle: "italic", opacity: 0.65 }}>
                       Mensagem excluída.
                     </div>
+                  ) : chatMessage.message_type === "private_album" ? (
+                    <button type="button" onClick={(event) => { event.stopPropagation(); openSharedPrivateAlbum(chatMessage); }} style={{ width: "250px", maxWidth: "65vw", padding: "0", border: "1px solid #c9b58a", background: "#090909", color: "#f4ead7", textAlign: "left", overflow: "hidden", cursor: "pointer" }}>
+                      <div style={{ height: "112px", display: "grid", placeItems: "center", background: "radial-gradient(circle at center, #30291e 0%, #111 65%)", position: "relative" }}>
+                        <div style={{ fontSize: "34px", filter: "blur(1.5px)", opacity: .7 }}>▧ ▧ ▧</div>
+                        <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", backdropFilter: "blur(5px)", background: "rgba(0,0,0,.24)" }}><span style={{ border: "1px solid #c9b58a", borderRadius: "50%", width: "38px", height: "38px", display: "grid", placeItems: "center", color: "#c9b58a" }}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2.2" stroke="currentColor" strokeWidth="1.55"/><path d="M8 10V7.4a4 4 0 0 1 8 0V10" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round"/><circle cx="12" cy="15.3" r="1.1" fill="currentColor"/><path d="M12 16.4v1.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round"/></svg></span></div>
+                      </div>
+                      <div style={{ padding: "12px 14px" }}><div style={{ color: "#c9b58a", fontSize: "8px", letterSpacing: "1.5px", marginBottom: "5px" }}>MOON PRIVATE</div><div style={{ fontSize: "12px", fontWeight: 600 }}>{chatMessage.private_album_name || (chatMessage.content || "Álbum Private").replace("Álbum Private: ", "")}</div><div style={{ color: "#f4ead7", fontSize: "9px", marginTop: "5px" }}>{chatMessage.private_album_count ? `${chatMessage.private_album_count} mídias · ` : ""}TOQUE PARA REVELAR A GALERIA</div></div>
+                    </button>
                   ) : chatMessage.message_type === "location" ? (
                     <div style={{ width: "min(300px, 70vw)" }}>
                       <div style={{ fontSize: "10px", letterSpacing: "1px", marginBottom: "8px" }}>
@@ -16501,7 +16508,7 @@ const filteredConversations = conversations
                             <div style={{ color: "#c9b58a", fontSize: "10px", letterSpacing: "1.3px", marginBottom: "8px" }}>
                               CONTEÚDO ÍNTIMO BLOQUEADO
                             </div>
-                            <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.5" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5" }}>
                               Você escolheu não receber conteúdo íntimo.
                             </div>
                           </div>
@@ -16509,10 +16516,10 @@ const filteredConversations = conversations
                           chatMessage.sender_id !== currentUserId &&
                           dismissedIntimateMessageIds.includes(chatMessage.id) ? (
                           <div style={{ width: "260px", maxWidth: "100%", padding: "22px 18px", border: "1px solid #292929", background: "#101010", textAlign: "center" }}>
-                            <div style={{ color: "#77736b", fontSize: "10px", letterSpacing: "1.2px", marginBottom: "8px" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "10px", letterSpacing: "1.2px", marginBottom: "8px" }}>
                               FOTO NÃO VISUALIZADA
                             </div>
-                            <div style={{ color: "#55524d", fontSize: "9px", lineHeight: "1.5" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5" }}>
                               Você escolheu não visualizar esta foto temporária.
                             </div>
                           </div>
@@ -16525,12 +16532,12 @@ const filteredConversations = conversations
                             <div style={{ color: "#c9b58a", fontSize: "11px", letterSpacing: "1.2px", marginBottom: "8px" }}>
                               🔒 CONTEÚDO ÍNTIMO
                             </div>
-                            <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.5", marginBottom: "16px" }}>
+                            <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5", marginBottom: "16px" }}>
                               Esta mídia foi marcada como conteúdo íntimo. Você quer visualizar?
                             </div>
                             <div style={{ display: "flex", gap: "8px" }}>
                               <button type="button" onClick={() => setChatRevealedPhotoIds((ids) => ids.includes(chatMessage.id) ? ids : [...ids, chatMessage.id])} style={{ flex: 1, minHeight: "34px", border: "1px solid #c9b58a", background: "#15130f", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.1px", cursor: "pointer" }}>VER</button>
-                              <button type="button" onClick={() => setDismissedIntimateMessageIds((ids) => ids.includes(chatMessage.id) ? ids : [...ids, chatMessage.id])} style={{ flex: 1, minHeight: "34px", border: "1px solid #292929", background: "transparent", color: "#77736b", fontSize: "9px", letterSpacing: "1.1px", cursor: "pointer" }}>NÃO VER</button>
+                              <button type="button" onClick={() => setDismissedIntimateMessageIds((ids) => ids.includes(chatMessage.id) ? ids : [...ids, chatMessage.id])} style={{ flex: 1, minHeight: "34px", border: "1px solid #292929", background: "transparent", color: "#f4ead7", fontSize: "9px", letterSpacing: "1.1px", cursor: "pointer" }}>NÃO VER</button>
                             </div>
                           </div>
                         ) : chatMessage.message_type === "image" &&
@@ -16578,7 +16585,7 @@ const filteredConversations = conversations
                                 <div style={{ color: "#f4ead7", fontSize: "12px", letterSpacing: "1px", marginBottom: "7px" }}>
                                   Foto recebida
                                 </div>
-                                <div style={{ color: "#aaa59b", fontSize: "10px", lineHeight: "1.5", marginBottom: "16px" }}>
+                                <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.5", marginBottom: "16px" }}>
                                   Esta foto está oculta.
                                 </div>
                                 <div style={{ display: "flex", gap: "8px", width: "100%", maxWidth: "210px" }}>
@@ -16610,7 +16617,7 @@ const filteredConversations = conversations
                                       minHeight: "34px",
                                       border: "1px solid #292929",
                                       background: "rgba(0,0,0,0.3)",
-                                      color: "#77736b",
+                                      color: "#f4ead7",
                                       fontSize: "9px",
                                       letterSpacing: "1.2px",
                                       cursor: "pointer",
@@ -16654,7 +16661,7 @@ const filteredConversations = conversations
                       <div style={{ color: "#d36b5f", fontSize: "9px", letterSpacing: "1px", lineHeight: "1.5", marginBottom: "7px" }}>
                         ⚠️ ISSO ACONTECEU COM VOCÊ?
                       </div>
-                      <div style={{ color: "#77736b", fontSize: "9px", lineHeight: "1.5", marginBottom: "9px" }}>
+                      <div style={{ color: "#f4ead7", fontSize: "9px", lineHeight: "1.5", marginBottom: "9px" }}>
                         Ameaças, chantagem e exposição são tratadas como questões de segurança no MOON.
                       </div>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
@@ -16663,7 +16670,7 @@ const filteredConversations = conversations
                         }} style={{ minHeight: "32px", border: "1px solid rgba(211,107,95,0.45)", background: "transparent", color: "#d36b5f", padding: "0 10px", fontSize: "8px", letterSpacing: "0.8px", cursor: "pointer" }}>
                           DENUNCIAR
                         </button>
-                        <button type="button" onClick={() => dismissThreatMessageWarning(chatMessage.id)} style={{ minHeight: "32px", border: "1px solid #292929", background: "transparent", color: "#77736b", padding: "0 10px", fontSize: "8px", letterSpacing: "0.8px", cursor: "pointer" }}>
+                        <button type="button" onClick={() => dismissThreatMessageWarning(chatMessage.id)} style={{ minHeight: "32px", border: "1px solid #292929", background: "transparent", color: "#f4ead7", padding: "0 10px", fontSize: "8px", letterSpacing: "0.8px", cursor: "pointer" }}>
                           IGNORAR
                         </button>
                       </div>
@@ -16695,7 +16702,7 @@ const filteredConversations = conversations
                       </div>
                       <div
                         style={{
-                          color: "#77736b",
+                          color: "#f4ead7",
                           fontSize: "9px",
                           lineHeight: "1.5",
                           marginBottom: "9px",
@@ -16722,7 +16729,7 @@ const filteredConversations = conversations
                               minHeight: "30px",
                               border: "1px solid #292929",
                               background: "transparent",
-                              color: "#8f8a81",
+                              color: "#f4ead7",
                               textAlign: "left",
                               padding: "0 8px",
                               fontSize: "8px",
@@ -16740,7 +16747,7 @@ const filteredConversations = conversations
                             minHeight: "30px",
                             border: "1px solid #292929",
                             background: "transparent",
-                            color: "#77736b",
+                            color: "#f4ead7",
                             fontSize: "8px",
                             letterSpacing: "0.8px",
                             cursor: "pointer",
@@ -16839,7 +16846,7 @@ const filteredConversations = conversations
               </div>
               <div
                 style={{
-                  color: "#8f8a81",
+                  color: "#f4ead7",
                   fontSize: "10px",
                   lineHeight: "1.5",
                 }}
@@ -16870,7 +16877,7 @@ const filteredConversations = conversations
               </div>
               <div
                 style={{
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "11px",
                   lineHeight: "1.6",
                   marginBottom: "11px",
@@ -16921,7 +16928,7 @@ const filteredConversations = conversations
               </div>
               <div
                 style={{
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "11px",
                   lineHeight: "1.6",
                   marginBottom: "11px",
@@ -16984,7 +16991,7 @@ const filteredConversations = conversations
             </div>
           ) : (
             <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "8px" }}>
-              <button type="button" onClick={handleChatRefusal} style={{ minHeight: "30px", border: "1px solid #292929", background: "transparent", color: "#77736b", padding: "0 10px", fontSize: "8px", letterSpacing: "1px", cursor: "pointer" }}>
+              <button type="button" onClick={handleChatRefusal} style={{ minHeight: "30px", border: "1px solid #292929", background: "transparent", color: "#f4ead7", padding: "0 10px", fontSize: "8px", letterSpacing: "1px", cursor: "pointer" }}>
                 NÃO TENHO INTERESSE
               </button>
             </div>
@@ -17020,7 +17027,7 @@ const filteredConversations = conversations
                 </div>
                 <div
                   style={{
-                    color: "#77736b",
+                    color: "#f4ead7",
                     fontSize: "10px",
                     lineHeight: "1.4",
                     whiteSpace: "nowrap",
@@ -17052,7 +17059,7 @@ const filteredConversations = conversations
                   height: "28px",
                   border: "1px solid #292929",
                   background: "transparent",
-                  color: "#77736b",
+                  color: "#f4ead7",
                   cursor: "pointer",
                   fontSize: "15px",
                   lineHeight: 1,
@@ -17316,7 +17323,7 @@ const filteredConversations = conversations
                         VOLTAR AO MAPA
                       </button>
                     )}
-                    <div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "2px" }}>PERFIL MOON</div>
+                    <div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "2px" }}>PERFIL MOON</div>
                   </div>
                   <div style={{ display: "flex", gap: "7px", alignItems: "center" }}>
                     <button
@@ -17391,11 +17398,11 @@ const filteredConversations = conversations
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
                           <button type="button" onClick={() => openFollowList(selectedProfile, "followers")} style={{ minHeight: "58px", border: "1px solid #28251f", borderRadius: "8px", background: "#0b0b0b", color: "#f4ead7", cursor: "pointer" }}>
                             <strong style={{ display: "block", color: "#c9b58a", fontSize: "18px", fontWeight: 500 }}>{followCounts[selectedProfile.id]?.followers ?? "·"}</strong>
-                            <span style={{ display: "block", marginTop: "4px", color: "#918a7e", fontSize: "9px", letterSpacing: "1.4px" }}>SEGUIDORES</span>
+                            <span style={{ display: "block", marginTop: "4px", color: "#f4ead7", fontSize: "9px", letterSpacing: "1.4px" }}>SEGUIDORES</span>
                           </button>
                           <button type="button" onClick={() => openFollowList(selectedProfile, "following")} style={{ minHeight: "58px", border: "1px solid #28251f", borderRadius: "8px", background: "#0b0b0b", color: "#f4ead7", cursor: "pointer" }}>
                             <strong style={{ display: "block", color: "#c9b58a", fontSize: "18px", fontWeight: 500 }}>{followCounts[selectedProfile.id]?.following ?? "·"}</strong>
-                            <span style={{ display: "block", marginTop: "4px", color: "#918a7e", fontSize: "9px", letterSpacing: "1.4px" }}>SEGUINDO</span>
+                            <span style={{ display: "block", marginTop: "4px", color: "#f4ead7", fontSize: "9px", letterSpacing: "1.4px" }}>SEGUINDO</span>
                           </button>
                         </div>
                       </div>
@@ -17474,7 +17481,7 @@ const filteredConversations = conversations
                           <div style={{ color: "#f4ead7", fontSize: "12px", letterSpacing: "1.5px", marginBottom: "6px" }}>
                             VOCÊS TÊM {commonConnections.length} {commonConnections.length === 1 ? "CONEXÃO" : "CONEXÕES"}
                           </div>
-                          <div style={{ color: "#77736b", fontSize: "10px", lineHeight: "1.6", marginBottom: "12px" }}>
+                          <div style={{ color: "#f4ead7", fontSize: "10px", lineHeight: "1.6", marginBottom: "12px" }}>
                             Alguns interesses e formas de viver que vocês compartilham.
                           </div>
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "7px" }}>
@@ -17496,6 +17503,60 @@ const filteredConversations = conversations
           )}
 
 
+      {privateVaultOpen && screen === "chat" && (
+        <div onClick={() => setPrivateVaultOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 2200, background: "rgba(0,0,0,.9)", backdropFilter: "blur(12px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "14px" }}>
+          <section onClick={(event) => event.stopPropagation()} style={{ width: "100%", maxWidth: "560px", maxHeight: "92vh", overflowY: "auto", background: "linear-gradient(160deg,#15120d 0%,#080808 45%,#111 100%)", border: "1px solid #c9b58a", borderRadius: "18px", padding: "20px", color: "#f4ead7", boxShadow: "0 24px 90px rgba(0,0,0,.65)" }}>
+            <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+              <div><div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2.5px" }}>ÁREA PRIVADA · MOON</div><h2 style={{ margin: "6px 0 0", fontSize: "23px", fontWeight: 400, letterSpacing: ".3px" }}>Seu espaço reservado</h2><div style={{ color: "#f4ead7", opacity: .82, fontSize: "10px", marginTop: "5px" }}>Até 3 álbuns para compartilhar em qualquer conversa.</div></div>
+              <button type="button" aria-label="Fechar MOON Private" onClick={() => setPrivateVaultOpen(false)} style={{ border: "1px solid #c9b58a", borderRadius: "50%", background: "transparent", color: "#c9b58a", width: "38px", height: "38px", cursor: "pointer", fontSize: "20px" }}>×</button>
+            </header>
+            <div style={{ height: "1px", background: "linear-gradient(90deg,transparent,#c9b58a,transparent)", margin: "15px 0" }} />
+            {privateAlbumLoading ? <MoonSkeleton rows={3} compact /> : <div style={{ display: "grid", gap: "10px", margin: "14px 0 18px" }}>
+              {privateAlbums.map((album) => {
+                const cover = (album.moon_private_album_media || []).find((item) => item.media_type === "image" && item.preview_url) || (album.moon_private_album_media || [])[0];
+                return <div key={album.id} style={{ border: "1px solid rgba(201,181,138,.75)", borderRadius: "13px", padding: "10px", display: "flex", alignItems: "center", gap: "12px", background: "rgba(201,181,138,.055)" }}>
+                  <button type="button" onClick={() => cover?.preview_url && setPrivateAlbumMediaPreview({ url: cover.preview_url, type: cover.media_type, name: cover.file_name || album.name })} style={{ width: "68px", height: "68px", flex: "0 0 68px", padding: 0, border: "1px solid #c9b58a", borderRadius: "9px", overflow: "hidden", background: "#17130d", cursor: cover?.preview_url ? "zoom-in" : "default" }}>
+                    {cover?.preview_url && cover.media_type === "image" ? <img src={cover.preview_url} alt={`Capa de ${album.name}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: "#c9b58a", fontSize: "24px" }}>{cover?.media_type === "video" ? "▶" : "▧"}</span>}
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: "13px", fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{album.name}</div><div style={{ color: "#f4ead7", opacity: .82, fontSize: "10px", marginTop: "5px" }}>{album.moon_private_album_media?.length || 0} mídias no álbum</div><div style={{ color: "#c9b58a", fontSize: "8px", letterSpacing: "1px", marginTop: "7px" }}>ÁLBUM PARTICULAR</div></div>
+                  <div style={{ display: "grid", gap: "6px" }}><button type="button" disabled={privateAlbumSaving} onClick={() => startEditingPrivateAlbum(album)} style={{ border: "1px solid #c9b58a", borderRadius: "7px", background: "transparent", color: "#c9b58a", padding: "8px 10px", fontSize: "8px", letterSpacing: ".8px", cursor: "pointer" }}>EDITAR</button><button type="button" disabled={privateAlbumSaving || !(album.moon_private_album_media || []).length} onClick={() => sendPrivateAlbum(album)} style={{ border: "1px solid #c9b58a", borderRadius: "7px", background: "#c9b58a", color: "#090909", padding: "8px 10px", fontSize: "8px", fontWeight: 700, letterSpacing: ".8px", cursor: "pointer", opacity: !(album.moon_private_album_media || []).length ? .45 : 1 }}>ENVIAR</button></div>
+                </div>;
+              })}
+              {!privateAlbums.length && <div style={{ textAlign: "center", padding: "20px 12px", border: "1px dashed rgba(201,181,138,.6)", borderRadius: "12px", color: "#f4ead7", fontSize: "11px", lineHeight: 1.6 }}>Sua galeria privada começa aqui.<br />Crie seu primeiro álbum abaixo.</div>}
+            </div>}
+            {((!privateAlbumEditing && privateAlbums.length < 3) || privateAlbumEditing) && <div style={{ borderTop: "1px solid rgba(201,181,138,.45)", paddingTop: "17px", marginTop: "12px" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "12px" }}><div><div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "1.8px" }}>{privateAlbumEditing ? "PERSONALIZAR ÁLBUM" : "NOVO ÁLBUM PRIVATE"}</div><div style={{ fontSize: "15px", marginTop: "5px" }}>{privateAlbumEditing ? "Editar seu álbum" : "Crie uma coleção"}</div></div><span style={{ color: "#c9b58a", fontSize: "9px", border: "1px solid rgba(201,181,138,.55)", borderRadius: "20px", padding: "6px 9px" }}>{privateAlbumEditing ? "EDIÇÃO" : `${privateAlbums.length}/3 ÁLBUNS`}</span></div>
+              <input value={privateAlbumName} onChange={(event) => setPrivateAlbumName(event.target.value)} maxLength={40} placeholder="Dê um nome ao álbum" style={{ width: "100%", boxSizing: "border-box", height: "46px", padding: "0 13px", border: "1px solid #c9b58a", borderRadius: "9px", background: "#0d0c0a", color: "#f4ead7", marginBottom: "13px", outline: "none", fontSize: "12px" }} />
+              {privateAlbumEditing?.moon_private_album_media?.length > 0 && <><div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "1.3px", margin: "10px 0" }}>MÍDIAS DO ÁLBUM · TOQUE PARA AMPLIAR</div><div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: "8px", marginBottom: "15px" }}>{privateAlbumEditing.moon_private_album_media.filter((item) => !privateAlbumRemovedMedia.includes(item.id)).map((item) => <div key={item.id} style={{ position: "relative", border: "1px solid rgba(201,181,138,.8)", borderRadius: "9px", overflow: "hidden", background: "#111" }}><button type="button" onClick={() => item.preview_url && setPrivateAlbumMediaPreview({ url: item.preview_url, type: item.media_type, name: item.file_name || "Mídia do álbum" })} style={{ display: "block", width: "100%", height: "94px", border: 0, padding: 0, background: "#17130d", cursor: item.preview_url ? "zoom-in" : "default" }}>{item.media_type === "image" && item.preview_url ? <img src={item.preview_url} alt={item.file_name || "Foto do álbum"} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: "#c9b58a", fontSize: "24px" }}>{item.media_type === "video" ? "▶" : "▧"}</span>}</button><button type="button" aria-label="Remover mídia" onClick={() => setPrivateAlbumRemovedMedia((current) => current.includes(item.id) ? current : [...current, item.id])} style={{ position: "absolute", top: "5px", right: "5px", width: "25px", height: "25px", border: "1px solid #c9b58a", borderRadius: "50%", background: "rgba(0,0,0,.88)", color: "#f4ead7", fontSize: "16px", cursor: "pointer" }}>×</button></div>)}</div>{privateAlbumRemovedMedia.length > 0 && <div style={{ color: "#c9b58a", fontSize: "10px", margin: "-5px 0 12px" }}>{privateAlbumRemovedMedia.length} mídia(s) marcada(s) para remoção ao salvar.</div>}</>}
+              <div style={{ border: "1px dashed #c9b58a", borderRadius: "12px", padding: "15px", background: "linear-gradient(135deg,rgba(201,181,138,.12),rgba(201,181,138,.025))", textAlign: "center", marginBottom: "12px" }}>
+                <div style={{ width: "42px", height: "42px", border: "1px solid #c9b58a", borderRadius: "50%", display: "grid", placeItems: "center", margin: "0 auto 9px", color: "#c9b58a", fontSize: "25px" }}>＋</div>
+                <div style={{ color: "#f4ead7", fontSize: "12px", fontWeight: 600 }}>{privateAlbumEditing ? "Adicionar mais fotos ou vídeos" : "Adicione fotos e vídeos"}</div><div style={{ color: "#f4ead7", opacity: .8, fontSize: "9px", marginTop: "5px", marginBottom: "12px" }}>Selecione várias mídias. Toque em uma miniatura para ampliar antes de salvar.</div>
+                <label style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "8px", minHeight: "40px", padding: "0 18px", borderRadius: "8px", background: "#c9b58a", color: "#090909", fontSize: "9px", fontWeight: 700, letterSpacing: "1px", cursor: "pointer" }}>＋ ADICIONAR MÍDIAS<input type="file" accept="image/*,video/*" multiple onChange={(event) => { const selected = Array.from(event.target.files || []); setPrivateAlbumFiles((current) => [...current, ...selected]); event.target.value = ""; }} style={{ display: "none" }} /></label>
+              </div>
+              {privateAlbumFiles.length > 0 && <><div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "1.3px", marginBottom: "9px" }}>NOVAS MÍDIAS · {privateAlbumFiles.length} SELECIONADAS</div><div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: "8px", marginBottom: "15px" }}>{privateAlbumFiles.map((file, index) => { const localUrl = URL.createObjectURL(file); return <div key={`${file.name}-${file.lastModified}-${index}`} style={{ position: "relative", border: "1px solid #c9b58a", borderRadius: "9px", overflow: "hidden", background: "#111" }}><button type="button" onClick={() => setPrivateAlbumMediaPreview({ url: localUrl, type: file.type.startsWith("video/") ? "video" : "image", name: file.name })} style={{ display: "block", width: "100%", height: "94px", border: 0, padding: 0, background: "#17130d", cursor: "zoom-in" }}>{file.type.startsWith("image/") ? <img src={localUrl} alt={file.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ color: "#c9b58a", fontSize: "24px" }}>▶</span>}</button><button type="button" aria-label="Remover mídia selecionada" onClick={() => setPrivateAlbumFiles((current) => current.filter((_, i) => i !== index))} style={{ position: "absolute", top: "5px", right: "5px", width: "25px", height: "25px", border: "1px solid #c9b58a", borderRadius: "50%", background: "rgba(0,0,0,.88)", color: "#f4ead7", fontSize: "16px", cursor: "pointer" }}>×</button></div>; })}</div></>}
+              <div style={{ display: "flex", gap: "9px", marginTop: "15px" }}><button type="button" disabled={privateAlbumSaving} onClick={cancelEditingPrivateAlbum} style={{ flex: 1, minHeight: "44px", border: "1px solid #c9b58a", borderRadius: "8px", background: "transparent", color: "#c9b58a", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>CANCELAR</button><button type="button" disabled={privateAlbumSaving} onClick={savePrivateAlbum} style={{ flex: 2, minHeight: "44px", border: "1px solid #c9b58a", borderRadius: "8px", background: "#c9b58a", color: "#090909", fontSize: "9px", fontWeight: 700, letterSpacing: "1px", cursor: "pointer", opacity: privateAlbumSaving ? .6 : 1 }}>{privateAlbumSaving ? "SALVANDO..." : privateAlbumEditing ? "SALVAR ALTERAÇÕES" : "CRIAR ÁLBUM PRIVATE"}</button></div>
+            </div>}
+            {privateAlbums.length >= 3 && !privateAlbumEditing && <div style={{ color: "#c9b58a", fontSize: "9px", textAlign: "center", marginTop: "13px", letterSpacing: "1px" }}>LIMITE DE 3 ÁLBUNS ATINGIDO</div>}
+          </section>
+        </div>
+      )}
+
+      {privateAlbumViewer && (
+        <div onClick={() => { setPrivateAlbumViewer(null); setPrivateAlbumViewerUrls([]); }} style={{ position: "fixed", inset: 0, zIndex: 2300, background: "rgba(0,0,0,.97)", display: "flex", alignItems: "center", justifyContent: "center", padding: "14px" }}>
+          <section onClick={(event) => event.stopPropagation()} style={{ width: "100%", maxWidth: "680px", maxHeight: "92vh", overflowY: "auto", background: "#090909", border: "1px solid #c9b58a", borderRadius: "15px", padding: "17px", color: "#f4ead7" }}><header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}><div><div style={{ color: "#c9b58a", fontSize: "8px", letterSpacing: "1.8px" }}>GALERIA PRIVADA</div><h2 style={{ margin: "5px 0 0", fontSize: "19px", fontWeight: 400 }}>{privateAlbumViewer.name}</h2></div><button type="button" onClick={() => { setPrivateAlbumViewer(null); setPrivateAlbumViewerUrls([]); }} style={{ border: "1px solid #c9b58a", borderRadius: "50%", background: "transparent", color: "#c9b58a", width: "35px", height: "35px", cursor: "pointer", fontSize: "18px" }}>×</button></header>{privateAlbumViewerLoading ? <MoonSkeleton rows={3} /> : <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "9px" }}>{privateAlbumViewerUrls.map((media) => <button type="button" key={media.id} onClick={() => setPrivateAlbumMediaPreview({ url: media.url, type: media.media_type, name: "Mídia do álbum" })} style={{ display: "block", width: "100%", height: "auto", minHeight: "130px", maxHeight: "300px", padding: 0, border: "1px solid #c9b58a", borderRadius: "8px", overflow: "hidden", background: "#111", cursor: "zoom-in" }}>{media.media_type === "video" ? <div style={{ position: "relative" }}><video src={media.url} muted playsInline preload="metadata" style={{ width: "100%", height: "190px", objectFit: "cover", display: "block" }} /><span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "white", fontSize: "28px", textShadow: "0 2px 8px #000" }}>▶</span></div> : <img src={media.url} alt="Mídia do álbum" style={{ width: "100%", height: "190px", objectFit: "cover", display: "block" }} />}</button>)}</div>}</section>
+        </div>
+      )}
+
+      {privateAlbumMediaPreview && (
+        <div onClick={() => setPrivateAlbumMediaPreview(null)} style={{ position: "fixed", inset: 0, zIndex: 2400, background: "rgba(0,0,0,.97)", display: "flex", alignItems: "center", justifyContent: "center", padding: "18px" }}>
+          <button type="button" aria-label="Fechar prévia" onClick={() => setPrivateAlbumMediaPreview(null)} style={{ position: "absolute", top: "18px", right: "18px", width: "40px", height: "40px", border: "1px solid #c9b58a", borderRadius: "50%", background: "#090909", color: "#c9b58a", fontSize: "22px", cursor: "pointer" }}>×</button>
+          <div onClick={(event) => event.stopPropagation()} style={{ maxWidth: "min(92vw,900px)", maxHeight: "86vh", display: "grid", placeItems: "center" }}>
+            {privateAlbumMediaPreview.type === "video" ? <video src={privateAlbumMediaPreview.url} controls autoPlay playsInline style={{ maxWidth: "92vw", maxHeight: "82vh", border: "1px solid #c9b58a", borderRadius: "8px" }} /> : <img src={privateAlbumMediaPreview.url} alt={privateAlbumMediaPreview.name || "Prévia da mídia"} style={{ maxWidth: "92vw", maxHeight: "82vh", objectFit: "contain", border: "1px solid #c9b58a", borderRadius: "8px" }} />}
+            <div style={{ color: "#c9b58a", fontSize: "10px", marginTop: "10px", letterSpacing: "1px" }}>{privateAlbumMediaPreview.name || "PRÉVIA DA MÍDIA"}</div>
+          </div>
+        </div>
+      )}
+
       {followListOpen && (
         <div onClick={() => setFollowListOpen(null)} style={{ position: "fixed", inset: 0, zIndex: 1500, background: "rgba(0,0,0,.82)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: "18px" }}>
           <section onClick={(event) => event.stopPropagation()} style={{ width: "100%", maxWidth: "440px", maxHeight: "82vh", overflowY: "auto", background: "#090909", border: "1px solid rgba(201,181,138,.35)", borderRadius: "16px", padding: "18px", color: "#f4ead7" }}>
@@ -17503,7 +17564,7 @@ const filteredConversations = conversations
               <div>
                 <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px", marginBottom: "6px" }}>CONEXÕES MOON</div>
                 <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 400 }}>{followListOpen.listType === "followers" ? "Seguidores" : "Seguindo"}</h2>
-                <div style={{ color: "#77736b", fontSize: "10px", marginTop: "5px" }}>{followListOpen.profile.name || "Perfil"}</div>
+                <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "5px" }}>{followListOpen.profile.name || "Perfil"}</div>
               </div>
               <button type="button" onClick={() => setFollowListOpen(null)} aria-label="Fechar lista" style={{ width: "34px", height: "34px", border: "1px solid #292929", background: "transparent", color: "#c9b58a", cursor: "pointer", fontSize: "18px" }}>×</button>
             </header>
@@ -17513,7 +17574,7 @@ const filteredConversations = conversations
               <div style={{ padding: "28px 12px", textAlign: "center", border: "1px solid #1d1b18", borderRadius: "10px" }}>
                 <div style={{ color: "#c9b58a", fontSize: "24px", marginBottom: "8px" }}>☾</div>
                 <div style={{ color: "#e9dfcd", fontSize: "12px" }}>Ainda não há ninguém nesta lista.</div>
-                <div style={{ color: "#77736b", fontSize: "10px", marginTop: "6px" }}>As conexões aparecerão aqui conforme forem acontecendo.</div>
+                <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "6px" }}>As conexões aparecerão aqui conforme forem acontecendo.</div>
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
@@ -17623,7 +17684,7 @@ const filteredConversations = conversations
           >
             <p
               style={{
-                color: "#77736b",
+                color: "#f4ead7",
                 fontSize: "9px",
                 letterSpacing: "1.6px",
                 margin: "0 0 22px",
@@ -17638,7 +17699,7 @@ const filteredConversations = conversations
                 IDADE
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px" }}>
+                <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>
                   MÍNIMO
                   <select
                     value={filterDraftMinAge}
@@ -17663,7 +17724,7 @@ const filteredConversations = conversations
                   </select>
                 </label>
 
-                <label style={{ color: "#77736b", fontSize: "8px", letterSpacing: "1.2px" }}>
+                <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>
                   MÁXIMO
                   <select
                     value={filterDraftMaxAge}
@@ -18103,7 +18164,7 @@ const filteredConversations = conversations
         <section style={{ width: "100%", maxWidth: "760px", minHeight: "100vh", padding: "28px 18px 110px", boxSizing: "border-box", margin: "0 auto", color: "#f4ead7" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", marginBottom: "28px" }}>
             <button type="button" onClick={() => { setScreen("inside"); setMessage(""); }} style={{ border: 0, background: "transparent", color: "#c9b58a", padding: "8px 0", cursor: "pointer", fontSize: "11px", letterSpacing: "1px" }}>← VOLTAR</button>
-            <div style={{ textAlign: "center", flex: 1 }}><div className="moon-logo">MOON</div><div style={{ color: "#77736b", fontSize: "9px", letterSpacing: "2px", marginTop: "5px" }}>CENTRAL DE NOTIFICAÇÕES</div></div>
+            <div style={{ textAlign: "center", flex: 1 }}><div className="moon-logo">MOON</div><div style={{ color: "#f4ead7", fontSize: "9px", letterSpacing: "2px", marginTop: "5px" }}>CENTRAL DE NOTIFICAÇÕES</div></div>
             <button type="button" onClick={markAllNotificationsAsRead} disabled={!notifications.some((item) => !item.is_read)} style={{ border: "1px solid rgba(201,181,138,.3)", borderRadius: "10px", background: "rgba(201,181,138,.05)", color: notifications.some((item) => !item.is_read) ? "#c9b58a" : "#625d53", padding: "9px 10px", fontSize: "8px", letterSpacing: ".5px", cursor: notifications.some((item) => !item.is_read) ? "pointer" : "default", whiteSpace: "nowrap" }}>LER TUDO</button>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(5,minmax(0,1fr))", gap: "6px", padding: "5px", border: "1px solid #24211b", borderRadius: "13px", background: "#090909", marginBottom: "18px" }}>
@@ -18135,19 +18196,21 @@ const filteredConversations = conversations
               const fallback = defaults[item.type] || ["Novidade na MOON", "Há uma atualização na sua conta."];
               return { title: customTitle || fallback[0], body: customBody || fallback[1] };
             };
-            if (!filtered.length) return <div style={{ textAlign: "center", padding: "62px 20px", border: "1px solid #211f1a", borderRadius: "18px", background: "linear-gradient(160deg,#0c0b09,#080808)" }}><div style={{ fontSize: "30px", color: "#c9b58a", marginBottom: "14px" }}>☾</div><div style={{ color: "#f4ead7", fontSize: "13px", letterSpacing: "1.3px", marginBottom: "8px" }}>{notificationFilter === "unread" ? "TUDO EM DIA" : "AINDA NÃO HÁ NOTIFICAÇÕES"}</div><div style={{ color: "#77736b", fontSize: "11px", lineHeight: 1.7 }}>Quando algo acontecer na sua MOON, você verá aqui.</div></div>;
+            if (!filtered.length) return <div style={{ textAlign: "center", padding: "62px 20px", border: "1px solid #211f1a", borderRadius: "18px", background: "linear-gradient(160deg,#0c0b09,#080808)" }}><div style={{ fontSize: "30px", color: "#c9b58a", marginBottom: "14px" }}>☾</div><div style={{ color: "#f4ead7", fontSize: "13px", letterSpacing: "1.3px", marginBottom: "8px" }}>{notificationFilter === "unread" ? "TUDO EM DIA" : "AINDA NÃO HÁ NOTIFICAÇÕES"}</div><div style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.7 }}>Quando algo acontecer na sua MOON, você verá aqui.</div></div>;
             return <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>{filtered.map((item) => {
               const detail = details(item);
               const icons = { like: "♡", message: "✉", match: "☾", boost: "✦", screenshot: "▣", profile_view_access: "◉", follow: "+", story_interaction: "✧", comment: "💬" };
               const time = item.created_at ? new Date(item.created_at).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
               return <button key={item.id} type="button" onClick={() => activateNotification(item)} style={{ width: "100%", display: "flex", alignItems: "flex-start", gap: "12px", textAlign: "left", padding: "15px 13px", border: item.is_read ? "1px solid #211f1a" : "1px solid rgba(201,181,138,.32)", borderRadius: "14px", background: item.is_read ? "rgba(255,255,255,.012)" : "linear-gradient(110deg,rgba(201,181,138,.09),rgba(201,181,138,.025))", color: "#f4ead7", cursor: "pointer" }}>
                 <span style={{ width: "42px", height: "42px", flex: "0 0 42px", borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(201,181,138,.09)", color: "#d6bd80", fontSize: "21px", boxShadow: item.is_read ? "none" : "0 0 18px rgba(201,181,138,.07)" }}>{icons[item.type] || "☾"}</span>
-                <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}><strong style={{ fontSize: "12px", fontWeight: 600 }}>{detail.title}</strong>{!item.is_read && <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#d6bd80", boxShadow: "0 0 8px rgba(214,189,128,.5)" }} />}</span><span style={{ display: "block", marginTop: "5px", color: "#a49c8f", fontSize: "11px", lineHeight: 1.6 }}>{detail.body}</span><span style={{ display: "block", marginTop: "8px", color: "#716b61", fontSize: "9px", letterSpacing: ".3px" }}>{time}</span></span><span style={{ color: "#82765a", fontSize: "16px", paddingTop: "3px" }}>›</span>
+                <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}><strong style={{ fontSize: "12px", fontWeight: 600 }}>{detail.title}</strong>{!item.is_read && <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#d6bd80", boxShadow: "0 0 8px rgba(214,189,128,.5)" }} />}</span><span style={{ display: "block", marginTop: "5px", color: "#f4ead7", fontSize: "11px", lineHeight: 1.6 }}>{detail.body}</span><span style={{ display: "block", marginTop: "8px", color: "#f4ead7", fontSize: "9px", letterSpacing: ".3px" }}>{time}</span></span><span style={{ color: "#82765a", fontSize: "16px", paddingTop: "3px" }}>›</span>
               </button>;
             })}</div>;
           })()}
         </section>
       )}
+
+      {screen === "groups" && <MoonGroups currentUserId={currentUserId} onBack={() => { setScreen("events"); setEventsTab("eventos"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
 
       {screen === "inside" && (
         <section
@@ -18159,7 +18222,7 @@ const filteredConversations = conversations
             minHeight:
               "100vh",
             padding:
-              "35px 20px",
+              "18px 20px 110px",
           }}
         >
 
@@ -18170,7 +18233,7 @@ const filteredConversations = conversations
               textAlign:
                 "center",
               marginBottom:
-                "35px",
+                "16px",
             }}
           >
 
@@ -18182,46 +18245,35 @@ const filteredConversations = conversations
               FIND YOUR NIGHT.
             </p>
 
-            <p
-              style={{
-                color:
-                  "#77736b",
-                fontSize:
-                  "11px",
-                letterSpacing:
-                  "2px",
-                marginTop:
-                  "20px",
-              }}
-            >
-              {discoveryTab === "perto" ? "PERTO DE VOCÊ" : "SEU FEED"}
-            </p>
 
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", maxWidth: "760px", margin: "-18px auto 18px" }}>
-            <button type="button" onClick={openNotificationCenter} aria-label="Abrir central de notificações" title="Notificações" style={{ position: "relative", width: "42px", height: "42px", border: "1px solid rgba(201,181,138,.24)", borderRadius: "50%", background: "rgba(201,181,138,.045)", color: "#c9b58a", cursor: "pointer", display: "grid", placeItems: "center" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "9px", maxWidth: "760px", margin: "-18px auto 18px" }}>
+            <button type="button" onClick={openFiltersPage} aria-label="Abrir filtros de descoberta" title="Filtros" style={{ position: "relative", width: "42px", height: "42px", border: "1px solid rgba(201,181,138,.62)", borderRadius: "50%", background: (identityFilter?.length || sexualityFilter?.length || positionFilter?.length || availabilityFilter?.length || minAge !== 18 || maxAge !== 65) ? "rgba(201,181,138,.16)" : "rgba(201,181,138,.045)", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center" }}>
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/><circle cx="8" cy="6" r="1.7" fill="#080808" stroke="currentColor" strokeWidth="1.5"/><circle cx="15" cy="12" r="1.7" fill="#080808" stroke="currentColor" strokeWidth="1.5"/><circle cx="12" cy="18" r="1.7" fill="#080808" stroke="currentColor" strokeWidth="1.5"/></svg>
+              {(identityFilter?.length || sexualityFilter?.length || positionFilter?.length || availabilityFilter?.length || minAge !== 18 || maxAge !== 65) ? <span style={{ position: "absolute", top: "1px", right: "1px", width: "7px", height: "7px", borderRadius: "50%", background: "#d6bd80", border: "1px solid #080808" }} /> : null}
+            </button>
+            <button type="button" onClick={openNotificationCenter} aria-label="Abrir central de notificações" title="Notificações" style={{ position: "relative", width: "42px", height: "42px", border: "1px solid rgba(201,181,138,.62)", borderRadius: "50%", background: "rgba(201,181,138,.045)", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center" }}>
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/><path d="M10 21h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
               {notifications.some((item) => !item.is_read) && <span style={{ position: "absolute", top: "-2px", right: "-2px", minWidth: "16px", height: "16px", padding: "0 4px", boxSizing: "border-box", borderRadius: "999px", background: "#d6bd80", color: "#080808", fontSize: "8px", fontWeight: 800, display: "grid", placeItems: "center", border: "2px solid #080808" }}>{notifications.filter((item) => !item.is_read).length > 99 ? "99+" : notifications.filter((item) => !item.is_read).length}</span>}
             </button>
           </div>
 
           {/* ABAS PRINCIPAIS DO DISCOVERY */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", maxWidth: "520px", margin: "0 auto 22px", padding: "4px", border: "1px solid #25221c", borderRadius: "12px", background: "#090909" }}>
-            {[{ id: "perto", label: "PERTO", detail: "Descobrir pessoas" }, { id: "feed", label: "FEED", detail: "Quem você segue" }].map((item) => (
-              <button key={item.id} type="button" onClick={() => setDiscoveryTab(item.id)} style={{ border: discoveryTab === item.id ? "1px solid rgba(201,181,138,0.55)" : "1px solid transparent", borderRadius: "9px", padding: "12px 8px", background: discoveryTab === item.id ? "linear-gradient(135deg, rgba(201,181,138,0.16), rgba(201,181,138,0.04))" : "transparent", color: discoveryTab === item.id ? "#c9b58a" : "#77736b", cursor: "pointer", textAlign: "center" }}>
-                <span style={{ display: "block", fontSize: "11px", letterSpacing: "1.8px", fontWeight: 700 }}>{item.label}</span>
-                <span style={{ display: "block", marginTop: "4px", fontSize: "9px", letterSpacing: "0.3px", color: "#77736b" }}>{item.detail}</span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", maxWidth: "300px", margin: "0 auto 14px", padding: "3px", border: "1px solid rgba(201,181,138,.55)", borderRadius: "999px", background: "rgba(201,181,138,.035)", boxShadow: "0 0 18px rgba(201,181,138,.06)" }}>
+            {[{ id: "perto", label: "Descobrir", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.7"/><path d="m16 16 4.2 4.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg> }, { id: "feed", label: "Feed", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3" stroke="currentColor" strokeWidth="1.6"/><path d="M7.5 8h9M7.5 12h9M7.5 16h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg> }].map((item) => (
+              <button key={item.id} type="button" aria-label={item.label} onClick={() => { if (item.id === "perto" && discoveryTab === "perto") { refreshDiscoveryFromTab(); } else { setDiscoveryTab(item.id); } }} style={{ minWidth: "116px", height: "39px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", border: "1px solid rgba(201,181,138,.62)", borderRadius: "999px", padding: "0 15px", background: discoveryTab === item.id ? "rgba(201,181,138,.16)" : "transparent", color: "#fff", cursor: "pointer", transition: "all .2s ease", boxShadow: discoveryTab === item.id ? "inset 0 0 12px rgba(201,181,138,.08)" : "none" }}>
+                {item.icon}<span style={{ fontSize: "11px", fontWeight: discoveryTab === item.id ? 650 : 500, letterSpacing: ".2px" }}>{item.label}</span>
               </button>
             ))}
           </div>
 
           {/* BLOCO 5: STORIES MOON */}
-          <section style={{ maxWidth: '760px', margin: '0 auto 25px', padding: '10px 2px 12px', border: 0, borderRadius: 0, background: 'transparent' }}>
+          <section style={{ maxWidth: '760px', margin: '0 auto 20px', padding: '15px 14px 13px', border: '1px solid rgba(201,181,138,.20)', borderRadius: '18px', background: 'linear-gradient(145deg, rgba(201,181,138,.075), rgba(255,255,255,.018) 58%, rgba(0,0,0,.12))', boxShadow: '0 12px 34px rgba(0,0,0,.22)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '13px' }}>
               <div>
-                <div style={{ color: '#c9b58a', fontSize: '10px', letterSpacing: '2px' }}>CONEXÕES MOON</div>
-                <div style={{ color: '#77736b', fontSize: '10px', marginTop: '4px' }}>Momentos que aproximam, por 24 horas</div>
+                <div style={{ color: '#f4ead7', fontSize: '11px', fontWeight: 700, letterSpacing: '2.1px' }}>CONEXÕES <span style={{ color: '#c9b58a' }}>MOON</span></div>
+                <div style={{ color: '#a9a297', fontSize: '10px', marginTop: '5px' }}>Momentos compartilhados por 24 horas</div>
               </div>
               <button type="button" onClick={() => { resetMoonStoryComposer(); loadMoonStoryConnections(); setMoonStoryComposerOpen(true); }} style={{ border: '1px solid rgba(201,181,138,.5)', borderRadius: '999px', padding: '9px 12px', color: '#c9b58a', background: 'rgba(201,181,138,.07)', fontSize: '9px', letterSpacing: '1px', cursor: 'pointer' }}>＋ SEU STORY</button>
             </div>
@@ -18265,59 +18317,13 @@ const filteredConversations = conversations
                   })}
                 </>;
               })()}
-              {moonStoriesLoading ? <div style={{ alignSelf: 'center', color: '#77736b', fontSize: '10px', padding: '0 12px' }}>Carregando Stories...</div> : null}
-              {!moonStoriesLoading && moonStories.length === 0 ? <div style={{ alignSelf: 'center', minWidth: '170px', color: '#625f59', fontSize: '10px', lineHeight: 1.6 }}>Seu próximo momento pode começar aqui.</div> : null}
+              {moonStoriesLoading ? <div style={{ alignSelf: 'center', color: '#f4ead7', fontSize: '10px', padding: '0 12px' }}>Carregando Stories...</div> : null}
+              {!moonStoriesLoading && moonStories.length === 0 ? <div style={{ alignSelf: 'center', minWidth: '170px', color: '#f4ead7', fontSize: '10px', lineHeight: 1.6 }}>Seu próximo momento pode começar aqui.</div> : null}
             </div>
             {moonStoryFeedback && !moonStoryComposerOpen && !moonStoryViewer ? <div role="status" style={{ color: '#c9b58a', fontSize: '10px', lineHeight: 1.5, marginTop: '8px' }}>{moonStoryFeedback}</div> : null}
           </section>
 
-          {/* AÇÕES RÁPIDAS */}
-
-          <div
-            style={{
-              display: discoveryTab === "perto" ? "flex" : "none",
-              justifyContent: "center",
-              alignItems: "center",
-              gap: "8px",
-              marginBottom: "24px",
-              flexWrap: "wrap",
-            }}
-          >
-            <button
-              type="button"
-              onClick={handleRefreshAll}
-              disabled={locationLoading || discoveryLoading}
-              title="Atualizar localização e Discovery"
-              style={{
-                minWidth: "190px",
-                height: "34px",
-                padding: "0 14px",
-                border: "1px solid #292929",
-                borderRadius: "10px",
-                background: "#0b0b0b",
-                color: "#c9b58a",
-                fontSize: "10px",
-                fontWeight: 600,
-                letterSpacing: "1.5px",
-                cursor: "pointer",
-                opacity: (locationLoading || discoveryLoading) ? 0.55 : 1,
-              }}
-            >
-              {(locationLoading || discoveryLoading) ? "ATUALIZANDO LOCALIZAÇÃO..." : "↻ ATUALIZAR LOCALIZAÇÃO"}
-            </button>
-
-
-            <span
-              style={{
-                color: "#555149",
-                fontSize: "9px",
-                letterSpacing: "1.5px",
-                marginLeft: "3px",
-              }}
-            >
-              {discoveryLoading ? "ATUALIZANDO" : locationLoading ? "LOCALIZANDO" : "50 KM"}
-            </span>
-          </div>
+          {/* A atualização do Discovery agora acontece ao tocar novamente em Descobrir. */}
 
           {discoveryTab === "perto" && !locationSaved && (
             <div
@@ -18353,48 +18359,6 @@ const filteredConversations = conversations
               </button>
             </div>
           )}
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              marginBottom: "20px",
-            }}
-          >
-            <button
-              type="button"
-              onClick={openFiltersPage}
-              style={{
-                minWidth: "150px",
-                height: "38px",
-                padding: "0 18px",
-                border: "1px solid #c9b58a",
-                borderRadius: "10px",
-                background:
-                  identityFilter ||
-                  sexualityFilter ||
-                  positionFilter ||
-                  availabilityFilter ||
-                  minAge !== 18 ||
-                  maxAge !== 65
-                    ? "#15130f"
-                    : "#0b0b0b",
-                color: "#c9b58a",
-                fontSize: "9px",
-                letterSpacing: "1.8px",
-                cursor: "pointer",
-              }}
-            >
-              {identityFilter ||
-              sexualityFilter ||
-              positionFilter ||
-              availabilityFilter ||
-              minAge !== 18 ||
-              maxAge !== 65
-                ? "FILTROS · ATIVOS"
-                : "FILTROS"}
-            </button>
-          </div>
 
           <style>{`
             .moon-discovery-feed {
@@ -18569,7 +18533,7 @@ const filteredConversations = conversations
                         setNewMoonPostImagePreview(URL.createObjectURL(file));
                       }} style={{ display: "none" }} />
                     </label>
-                    <span style={{ color: "#625f59", fontSize: "10px" }}>{newMoonPost.length}/2000 · Foto até 8 MB</span>
+                    <span style={{ color: "#f4ead7", fontSize: "10px" }}>{newMoonPost.length}/2000 · Foto até 8 MB</span>
                   </div>
                   <button type="submit" disabled={(!newMoonPost.trim() && !newMoonPostImage) || moonPostSubmitting} style={{ border: "1px solid #c9b58a", borderRadius: "9px", padding: "10px 16px", background: (newMoonPost.trim() || newMoonPostImage) ? "#c9b58a" : "#211f1a", color: (newMoonPost.trim() || newMoonPostImage) ? "#111" : "#77736b", fontSize: "10px", letterSpacing: "1px", fontWeight: 700, cursor: (newMoonPost.trim() || newMoonPostImage) ? "pointer" : "not-allowed", opacity: moonPostSubmitting ? .65 : 1 }}>{moonPostSubmitting ? "PUBLICANDO..." : "PUBLICAR"}</button>
                 </div>
@@ -18579,9 +18543,9 @@ const filteredConversations = conversations
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "12px" }}>
                     <div>
                       <div style={{ color: "#c9b58a", fontSize: "10px", letterSpacing: "1.5px" }}>PESSOAS PARA CONHECER</div>
-                      <div style={{ color: "#77736b", fontSize: "10px", marginTop: "4px" }}>Novas conexões para descobrir</div>
+                      <div style={{ color: "#f4ead7", fontSize: "10px", marginTop: "4px" }}>Novas conexões para descobrir</div>
                     </div>
-                    <button type="button" onClick={() => setShowFollowSuggestions(false)} aria-label="Ocultar sugestões por enquanto" style={{ width: "30px", height: "30px", border: "1px solid #29251e", borderRadius: "50%", background: "transparent", color: "#77736b", cursor: "pointer", fontSize: "16px" }}>×</button>
+                    <button type="button" onClick={() => setShowFollowSuggestions(false)} aria-label="Ocultar sugestões por enquanto" style={{ width: "30px", height: "30px", border: "1px solid #29251e", borderRadius: "50%", background: "transparent", color: "#f4ead7", cursor: "pointer", fontSize: "16px" }}>×</button>
                   </div>
                   <div style={{ display: "flex", gap: "10px", overflowX: "auto", paddingBottom: "3px" }}>
                     {nearbyProfiles.filter((profile) => profile?.id && profile.id !== currentUserId && !followStates[profile.id] && followSuggestionProfileIds.includes(profile.id)).slice(0, 3).map((profile) => (
@@ -18590,7 +18554,7 @@ const filteredConversations = conversations
                           {profile.photoUrl || profile.photoUrls?.[0] ? <img src={profile.photoUrl || profile.photoUrls?.[0]} alt="" {...protectedMediaProps} style={{ width: "100%", height: "118px", objectFit: "cover", display: "block" }} /> : <div style={{ width: "100%", height: "118px", display: "grid", placeItems: "center", background: "#17140f", color: "#c9b58a", fontSize: "30px" }}>{(profile.name || "M").slice(0, 1).toUpperCase()}</div>}
                           <div style={{ padding: "9px 9px 4px" }}>
                             <strong style={{ display: "block", fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(profile.name || "Perfil").split(" ")[0]}{Number.isInteger(calculateAge(profile.birth_date)) ? `, ${calculateAge(profile.birth_date)}` : ""}</strong>
-                            <span style={{ display: "block", marginTop: "4px", color: "#77736b", fontSize: "9px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile.city || "Conheça este perfil"}</span>
+                            <span style={{ display: "block", marginTop: "4px", color: "#f4ead7", fontSize: "9px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profile.city || "Conheça este perfil"}</span>
                           </div>
                         </button>
                         <button type="button" disabled={followActionLoading} onClick={() => toggleFollowProfile(profile)} style={{ display: "block", width: "calc(100% - 18px)", margin: "8px 9px 9px", border: "1px solid rgba(201,181,138,.45)", borderRadius: "8px", padding: "8px 5px", background: "#c9b58a", color: "#111", fontSize: "9px", fontWeight: 700, letterSpacing: ".6px", cursor: followActionLoading ? "wait" : "pointer", opacity: followActionLoading ? .65 : 1 }}>+ SEGUIR</button>
@@ -18600,13 +18564,13 @@ const filteredConversations = conversations
                 </section>
               ) : null}
               {moonFeedLoading ? (
-                <div style={{ textAlign: "center", padding: "50px 20px", color: "#77736b", fontSize: "11px", letterSpacing: "1.5px" }}>CARREGANDO SEU FEED...</div>
+                <div style={{ textAlign: "center", padding: "50px 20px", color: "#f4ead7", fontSize: "11px", letterSpacing: "1.5px" }}>CARREGANDO SEU FEED...</div>
               ) : moonFeedError ? (
                 <div style={{ textAlign: "center", padding: "28px 20px", border: "1px solid #3a2925", borderRadius: "14px", background: "#0b0b0b", color: "#d6a79b", fontSize: "12px", lineHeight: 1.7 }}>{moonFeedError}</div>
               ) : moonFeedPosts.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "48px 24px", border: "1px solid #191919", borderRadius: "16px", background: "#0b0b0b" }}>
                   <div style={{ color: "#c9b58a", fontSize: "13px", letterSpacing: "2px", marginBottom: "10px" }}>SUA LUA AINDA ESTÁ COMEÇANDO</div>
-                  <div style={{ color: "#77736b", fontSize: "12px", lineHeight: 1.7, maxWidth: "420px", margin: "0 auto 18px" }}>As publicações recentes aparecerão aqui. Você também pode compartilhar sua primeira publicação acima.</div>
+                  <div style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.7, maxWidth: "420px", margin: "0 auto 18px" }}>As publicações recentes aparecerão aqui. Você também pode compartilhar sua primeira publicação acima.</div>
                   <button type="button" onClick={() => setDiscoveryTab("perto")} style={{ border: "1px solid #c9b58a", borderRadius: "9px", background: "transparent", color: "#c9b58a", padding: "11px 16px", fontSize: "10px", letterSpacing: "1px", cursor: "pointer" }}>DESCOBRIR PESSOAS</button>
                 </div>
               ) : moonFeedPosts.map((post) => {
@@ -18619,7 +18583,7 @@ const filteredConversations = conversations
                     {authorPhoto ? <img src={authorPhoto} alt="" {...protectedMediaProps} style={{ width: "42px", height: "42px", borderRadius: "50%", objectFit: "cover", border: "1px solid #554a32" }} /> : <span style={{ width: "42px", height: "42px", borderRadius: "50%", display: "grid", placeItems: "center", background: "#211e18", color: "#c9b58a", fontSize: "14px" }}>{(author.name || "M").slice(0,1).toUpperCase()}</span>}
                     <span style={{ minWidth: 0, flex: 1 }}>
                       <strong style={{ display: "block", fontSize: "13px", fontWeight: 600 }}>{author.name || "Perfil MOON"}</strong>
-                      <span style={{ display: "flex", alignItems: "center", gap: "5px", marginTop: "4px", color: "#77736b", fontSize: "10px" }}>
+                      <span style={{ display: "flex", alignItems: "center", gap: "5px", marginTop: "4px", color: "#f4ead7", fontSize: "10px" }}>
                         <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: onlineStatus === "ONLINE" ? "#45c982" : "#666", display: "inline-block" }} />
                         {onlineStatus === "ONLINE" ? "Online agora" : onlineStatus || "Offline"} · {post.created_at ? new Date(post.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }) : "Agora"}
                       </span>
@@ -18636,7 +18600,7 @@ const filteredConversations = conversations
                       <span style={{ fontSize: "20px", lineHeight: 1 }}>{post.likedByMe ? "♥" : "♡"}</span> {post.likesCount || 0} curtidas
                     </button>
                     <button type="button" onClick={() => setMoonPostCommentsOpen((current) => ({ ...current, [post.id]: !current[post.id] }))} style={{ display: "inline-flex", alignItems: "center", gap: "7px", border: 0, background: "transparent", color: "#c9b58a", padding: "4px 0", cursor: "pointer", fontSize: "12px" }}>
-                      <icon name="message-circle" size="md" /> {postComments.length} comentários
+                      <span aria-hidden="true" style={{ fontSize: "14px", lineHeight: 1 }}>◌</span> {postComments.length} comentários
                     </button>
                   </div>
                   {moonPostCommentsOpen[post.id] ? <div style={{ padding: "12px 16px 16px", display: "grid", gap: "12px" }}>
@@ -18644,7 +18608,7 @@ const filteredConversations = conversations
                       {postComments.map((comment) => <div key={comment.id} style={{ color: "#d9d1c3", fontSize: "12px", lineHeight: 1.6, overflowWrap: "anywhere" }}>
                         <button type="button" onClick={() => openProfileDetails({ ...comment.author, id: comment.user_id })} style={{ border: 0, padding: 0, marginRight: "6px", background: "transparent", color: "#c9b58a", fontWeight: 700, cursor: "pointer" }}>{comment.author?.name || "Perfil MOON"}</button>{comment.content}
                       </div>)}
-                    </div> : <div style={{ color: "#77736b", fontSize: "11px" }}>Ainda não há comentários. Seja o primeiro.</div>}
+                    </div> : <div style={{ color: "#f4ead7", fontSize: "11px" }}>Ainda não há comentários. Seja o primeiro.</div>}
                     <form onSubmit={(event) => { event.preventDefault(); submitMoonPostComment(post); }} style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                       <input value={moonPostCommentDrafts[post.id] || ""} onChange={(event) => setMoonPostCommentDrafts((current) => ({ ...current, [post.id]: event.target.value }))} maxLength={1000} placeholder="Escreva um comentário..." style={{ flex: 1, minWidth: 0, border: "1px solid #302a20", borderRadius: "9px", padding: "11px", background: "#080808", color: "#f4ead7", font: "inherit", fontSize: "12px" }} />
                       <button type="submit" disabled={!(moonPostCommentDrafts[post.id] || "").trim() || Boolean(moonPostCommentLoading[post.id])} style={{ border: "1px solid #c9b58a", borderRadius: "9px", padding: "10px 12px", background: "#c9b58a", color: "#111", fontSize: "10px", fontWeight: 700, cursor: "pointer", opacity: moonPostCommentLoading[post.id] ? .6 : 1 }}>{moonPostCommentLoading[post.id] ? "..." : "ENVIAR"}</button>
@@ -18658,7 +18622,7 @@ const filteredConversations = conversations
               style={{
                 textAlign: "center",
                 padding: "70px 20px",
-                color: "#77736b",
+                color: "#f4ead7",
                 letterSpacing: "2px",
                 fontSize: "11px",
               }}
@@ -18686,7 +18650,7 @@ const filteredConversations = conversations
               </p>
               <p
                 style={{
-                  color: "#77736b",
+                  color: "#f4ead7",
                   fontSize: "12px",
                   lineHeight: "1.7",
                   maxWidth: "400px",
@@ -18853,7 +18817,7 @@ const filteredConversations = conversations
                             </span>
                             <span
                               style={{
-                                color: "#8e877c",
+                                color: "#f4ead7",
                                 fontSize: "9px",
                                 letterSpacing: "1px",
                                 overflow: "hidden",
@@ -19037,7 +19001,7 @@ const filteredConversations = conversations
                               {(profile.name || "Sem nome").split(" ")[0]}
                             </strong>
                             {profile.birth_date && (
-                              <span style={{ color: "#8e877c", fontSize: "10px" }}>
+                              <span style={{ color: "#f4ead7", fontSize: "10px" }}>
                                 {Number.isInteger(calculateAge(profile.birth_date)) ? `${calculateAge(profile.birth_date)} anos` : "Idade não informada"}
                               </span>
                             )}
@@ -19126,7 +19090,7 @@ const filteredConversations = conversations
                                 {advertisement.title}
                               </h2>
                               {advertisement.description && (
-                                <p style={{ margin: "10px 0 0", color: "#8e877c", fontSize: "11px", lineHeight: "1.5" }}>
+                                <p style={{ margin: "10px 0 0", color: "#f4ead7", fontSize: "11px", lineHeight: "1.5" }}>
                                   {advertisement.description}
                                 </p>
                               )}
@@ -19224,7 +19188,7 @@ const filteredConversations = conversations
                 <p
                   style={{
                     margin: "0 0 20px",
-                    color: "#77736b",
+                    color: "#f4ead7",
                     fontSize: "11px",
                     lineHeight: "1.6",
                   }}
@@ -19306,7 +19270,7 @@ const filteredConversations = conversations
                       height: "42px",
                       border: "1px solid #292929",
                       background: "transparent",
-                      color: "#77736b",
+                      color: "#f4ead7",
                       fontSize: "9px",
                       letterSpacing: "1.5px",
                       cursor: "pointer",
@@ -19346,23 +19310,23 @@ const filteredConversations = conversations
                           style={{
                             position: "fixed",
                             left: "50%",
-                            bottom: "14px",
+                            bottom: "10px",
                             transform: "translateX(-50%)",
-                            width: "min(760px, calc(100vw - 20px))",
+                            width: "min(760px, calc(100vw - 16px))",
                             zIndex: 2000,
-                            padding: "5px",
-                            background: "rgba(8,8,8,0.95)",
-                            border: "1px solid rgba(201,181,138,0.24)",
-                            borderRadius: "18px",
-                            backdropFilter: "blur(18px)",
-                            boxShadow: "0 18px 50px rgba(0,0,0,0.62)",
+                            padding: "8px 7px",
+                            background: "rgba(7,7,7,0.97)",
+                            border: "1px solid rgba(201,181,138,0.72)",
+                            borderRadius: "22px",
+                            backdropFilter: "blur(22px)",
+                            boxShadow: "0 18px 55px rgba(0,0,0,0.78), 0 0 24px rgba(255,255,255,.035)",
                           }}
                         >
                           <div
                             style={{
                               display: "grid",
                               gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
-                              gap: "3px",
+                              gap: "5px",
                             }}
                           >
                             {[
@@ -19415,18 +19379,16 @@ const filteredConversations = conversations
                                     position: "relative",
                                     width: "100%",
                                     minWidth: 0,
-                                    height: "42px",
-                                    border: active
-                                      ? "1px solid rgba(201,181,138,0.5)"
-                                      : "1px solid transparent",
-                                    borderRadius: "14px",
+                                    height: "58px",
+                                    border: "1px solid rgba(201,181,138,0.58)",
+                                    borderRadius: "16px",
                                     background: active
-                                      ? "rgba(201,181,138,0.12)"
+                                      ? (target === "inside" ? "linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.07))" : "rgba(255,255,255,.075)")
                                       : "transparent",
-                                    color: active ? "#f4ead7" : "#8f897f",
-                                    fontSize: "7px",
-                                    fontWeight: active ? 700 : 600,
-                                    letterSpacing: "0.75px",
+                                    color: "#ffffff",
+                                    fontSize: "8px",
+                                    fontWeight: active ? 800 : 650,
+                                    letterSpacing: "0.85px",
                                     cursor: "pointer",
                                     transition: "all 0.28s ease",
                                     boxShadow: active
@@ -19434,7 +19396,12 @@ const filteredConversations = conversations
                                       : "none",
                                   }}
                                 >
-                                  <span>{label}</span>
+                                  <span style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "5px", color: "#ffffff" }}>
+                                    <svg width={target === "inside" ? "23" : "20"} height={target === "inside" ? "23" : "20"} viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ filter: active ? "drop-shadow(0 0 7px rgba(255,255,255,.22))" : "none" }}>
+                                      {target === "profile" ? <><circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.7"/><path d="M4.8 20c.7-3.5 3.2-5.3 7.2-5.3s6.5 1.8 7.2 5.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></> : target === "map" ? <><path d="m3.5 6 5.7-2.5 5.6 2.5L20.5 3.5v14.5l-5.7 2.5-5.6-2.5-5.7 2.5V6Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M9.2 3.8v14.1m5.6-11.9v14" stroke="currentColor" strokeWidth="1.5"/></> : target === "inside" ? <><circle cx="10.5" cy="10.5" r="6.7" stroke="currentColor" strokeWidth="1.8"/><path d="m15.5 15.5 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></> : target === "likes" ? <path d="M20.5 8.8c0 4.3-8.5 10-8.5 10s-8.5-5.7-8.5-10A4.5 4.5 0 0 1 12 6.2a4.5 4.5 0 0 1 8.5 2.6Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/> : target === "conversations" ? <><path d="M4 5.5h16v11H9l-5 3v-14Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M8 10h8m-8 3h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></> : <><rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.7"/><path d="M7.5 3.5v3m9-3v3M3.5 9h17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></>}
+                                    </svg>
+                                    <span>{label}</span>
+                                  </span>
                                   {target === "likes" && notificationCount.like > 0 && (
                                     <span style={{
                                       marginLeft: "5px",
@@ -19481,8 +19448,8 @@ const filteredConversations = conversations
                                         height: "2px",
                                         borderRadius: "999px",
                                         transform: "translateX(-50%)",
-                                        background: "#c9b58a",
-                                        boxShadow: "0 0 10px rgba(201,181,138,0.45)",
+                                        background: "#ffffff",
+                                        boxShadow: "0 0 10px rgba(255,255,255,0.5)",
                                       }}
                                     />
                                   )}
@@ -19502,7 +19469,7 @@ const filteredConversations = conversations
               <div onClick={(event) => event.stopPropagation()} style={{ width: "100%", maxWidth: "420px", padding: "24px", border: "1px solid rgba(201,181,138,.35)", borderRadius: "22px", background: "#090909", color: "#f4ead7", boxSizing: "border-box" }}>
                 <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px", marginBottom: "10px" }}>MOON · TELA INICIAL</div>
                 <h2 style={{ margin: "0 0 8px", fontSize: "22px", fontWeight: 400 }}>Leve a MOON com você</h2>
-                <p style={{ margin: "0 0 18px", color: "#99938a", fontSize: "11px", lineHeight: 1.6 }}>Escolha seu celular para ver como adicionar a MOON à tela inicial.</p>
+                <p style={{ margin: "0 0 18px", color: "#f4ead7", fontSize: "11px", lineHeight: 1.6 }}>Escolha seu celular para ver como adicionar a MOON à tela inicial.</p>
                 {installGuidePlatform === "choose" ? (
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
                     <button type="button" onClick={() => setInstallGuidePlatform("iphone")} style={{ minHeight: "48px", border: "1px solid #c9b58a", borderRadius: "12px", background: "#15130f", color: "#f4ead7", cursor: "pointer" }}> iPhone</button>
@@ -19514,7 +19481,7 @@ const filteredConversations = conversations
                   <ol style={{ paddingLeft: "20px", color: "#c9b58a", fontSize: "11px", lineHeight: 1.9 }}><li>Abra a MOON no Chrome.</li><li>Toque no menu ⋮ no canto superior.</li><li>Escolha “Instalar app” ou “Adicionar à tela inicial”.</li><li>Confirme a instalação.</li></ol>
                 )}
                 <div style={{ display: discoveryTab === "perto" ? "flex" : "none", gap: "8px", marginTop: "18px" }}>
-                  {installGuidePlatform !== "choose" && <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ flex: 1, minHeight: "40px", border: "1px solid #292929", borderRadius: "10px", background: "transparent", color: "#99938a", cursor: "pointer" }}>VOLTAR</button>}
+                  {installGuidePlatform !== "choose" && <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ flex: 1, minHeight: "40px", border: "1px solid #292929", borderRadius: "10px", background: "transparent", color: "#f4ead7", cursor: "pointer" }}>VOLTAR</button>}
                   <button type="button" onClick={() => { setInstallGuidePlatform(null); if (pwaInstallAvailable || pwaIosInstallAvailable) handleInstallMoon(); }} style={{ flex: 1, minHeight: "40px", border: "1px solid #c9b58a", borderRadius: "10px", background: "#c9b58a", color: "#080706", cursor: "pointer", fontWeight: 700 }}>ENTENDI</button>
                 </div>
               </div>
@@ -19525,6 +19492,263 @@ const filteredConversations = conversations
     </>
   );
 }
+
+const GOLD = "#c9b58a";
+const panel = { background: "#0c0c0c", border: "1px solid rgba(201,181,138,.18)", borderRadius: 16 };
+const field = { width: "100%", boxSizing: "border-box", background: "#101010", color: "#f4ead7", border: "1px solid #292929", borderRadius: 10, padding: "12px", fontSize: 13, outline: "none" };
+const button = { border: `1px solid ${GOLD}`, background: "rgba(201,181,138,.12)", color: GOLD, borderRadius: 10, padding: "11px 14px", fontSize: 11, fontWeight: 700, letterSpacing: 1, cursor: "pointer" };
+
+const categories = ["Rolê", "Jantar", "Praia", "Viagem", "Esporte", "Cultura", "Games", "Amizade", "Outros"];
+
+
+function MoonGroups({ currentUserId, onBack, searchTerm = "" }) {
+  const [groups, setGroups] = useState([]);
+  const [memberships, setMemberships] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [messageText, setMessageText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const [view, setView] = useState("discover");
+  const [feedback, setFeedback] = useState("");
+  const messagesEndRef = useRef(null);
+  const [form, setForm] = useState({ name: "", description: "", cover_url: "", location: "", city: "", date: "", time: "", category: "Rolê", max_participants: "", visibility: "public" });
+
+
+  const loadGroups = useCallback(async () => {
+    if (!currentUserId) { setLoading(false); setFeedback("Faça login para acessar os Grupos."); return; }
+    setLoading(true);
+    const [groupResult, membershipResult] = await Promise.all([
+      supabase.from("moon_groups").select("*").order("created_at", { ascending: false }),
+      supabase.from("moon_group_members").select("*").eq("user_id", currentUserId),
+    ]);
+    if (groupResult.error) setFeedback(groupResult.error.message);
+    else setGroups(groupResult.data || []);
+    if (membershipResult.error) setFeedback(membershipResult.error.message);
+    else setMemberships(membershipResult.data || []);
+    setLoading(false);
+  }, [currentUserId]);
+
+
+  useEffect(() => { loadGroups(); }, [loadGroups]);
+
+  const myMembership = (groupId) => memberships.find((m) => m.group_id === groupId);
+  const isMember = (groupId) => !!myMembership(groupId);
+  const visibleGroups = useMemo(() => groups.filter((g) => {
+    const mine = isMember(g.id);
+    if (g.visibility !== "public" && !mine && g.creator_id !== currentUserId) return false;
+    const term = searchTerm.trim().toLowerCase();
+    if (term && !`${g.name || ""} ${g.description || ""} ${g.category || ""} ${g.location || ""} ${g.city || ""}`.toLowerCase().includes(term)) return false;
+    return true;
+  }), [groups, memberships, searchTerm, currentUserId]);
+
+
+  async function createGroup(event) {
+    event.preventDefault();
+    if (!currentUserId) return setFeedback("Você precisa estar conectado para criar um grupo.");
+    if (!form.name.trim()) return setFeedback("Dê um nome para o grupo.");
+    setCreating(true); setFeedback("");
+    const payload = { creator_id: currentUserId, name: form.name.trim(), description: form.description.trim() || null, cover_url: form.cover_url.trim() || null, location: form.location.trim() || null, city: form.city.trim() || null, event_date: form.date || null, event_time: form.time || null, category: form.category, max_participants: form.max_participants ? Number(form.max_participants) : null, visibility: form.visibility, status: "active" };
+    const { data, error } = await supabase.from("moon_groups").insert(payload).select().single();
+    if (error) { setFeedback(`Não foi possível criar o grupo: ${error.message}`); setCreating(false); return; }
+    const { error: memberError } = await supabase.from("moon_group_members").insert({ group_id: data.id, user_id: currentUserId, attendance_confirmed: false, role: "owner" });
+    if (memberError) { setFeedback(`Grupo criado, mas não foi possível registrar você como membro: ${memberError.message}`); }
+    setForm({ name: "", description: "", cover_url: "", location: "", city: "", date: "", time: "", category: "Rolê", max_participants: "", visibility: "public" });
+    setShowCreate(false); setCreating(false); await loadGroups(); setSelected(data); await openGroup(data);
+  }
+
+  async function joinGroup(group, confirmAttendance = false) {
+    if (!currentUserId) return setFeedback("Faça login para participar.");
+    setBusy(true); setFeedback("");
+    const { error } = await supabase.from("moon_group_members").insert({ group_id: group.id, user_id: currentUserId, attendance_confirmed: !!confirmAttendance, role: "member", confirmed_at: confirmAttendance ? new Date().toISOString() : null });
+    if (error) setFeedback(error.message.includes("duplicate") ? "Você já faz parte deste grupo." : `Não foi possível entrar: ${error.message}`);
+    else setFeedback(confirmAttendance ? "Você entrou no grupo e confirmou presença!" : "Você entrou no grupo!");
+    setBusy(false); await loadGroups(); if (!error) await openGroup(group);
+  }
+
+  async function toggleAttendance(group) {
+    const membership = myMembership(group.id);
+    if (!membership) return;
+    const next = !membership.attendance_confirmed;
+    setBusy(true);
+    const { error } = await supabase.from("moon_group_members").update({ attendance_confirmed: next, confirmed_at: next ? new Date().toISOString() : null }).eq("id", membership.id).eq("user_id", currentUserId);
+    setFeedback(error ? error.message : (next ? "Presença confirmada!" : "Confirmação removida."));
+    setBusy(false); await loadGroups(); await openGroup(group);
+  }
+
+  async function leaveGroup(group) {
+    if (!confirm("Tem certeza que deseja sair deste grupo?")) return;
+    setBusy(true);
+    const { error } = await supabase.from("moon_group_members").delete().eq("group_id", group.id).eq("user_id", currentUserId);
+    setFeedback(error ? error.message : "Você saiu do grupo."); setBusy(false);
+    setSelected(null); await loadGroups();
+  }
+
+  async function deleteGroup(group) {
+    if (group.creator_id !== currentUserId) return;
+    if (!confirm("Excluir permanentemente este grupo, participantes e mensagens?")) return;
+    setBusy(true);
+    const { error } = await supabase.from("moon_groups").delete().eq("id", group.id).eq("creator_id", currentUserId);
+    setBusy(false);
+    if (error) setFeedback(error.message); else { setSelected(null); setFeedback("Grupo excluído."); }
+    await loadGroups();
+  }
+
+  async function openGroup(group) {
+    setSelected(group); setView("detail"); setMessages([]); setMembers([]); setFeedback("");
+    const [membersResult, messagesResult] = await Promise.all([
+      supabase.from("moon_group_members").select("*").eq("group_id", group.id).order("joined_at", { ascending: true }),
+      supabase.from("moon_group_messages").select("*").eq("group_id", group.id).order("created_at", { ascending: true }).limit(150),
+    ]);
+    if (membersResult.error) setFeedback(membersResult.error.message);
+    else {
+      const rows = membersResult.data || [];
+      const ids = rows.map((r) => r.user_id).filter(Boolean);
+      const { data: profiles } = ids.length ? await supabase.from("profiles").select("*").in("id", ids) : { data: [] };
+      const profileMap = Object.fromEntries((profiles || []).map((p) => [p.id, p]));
+      setMembers(rows.map((m) => ({ ...m, profile: profileMap[m.user_id] || null })));
+    }
+    if (messagesResult.error) setFeedback(messagesResult.error.message);
+    else setMessages(messagesResult.data || []);
+  }
+
+
+  useEffect(() => {
+    if (!selected || view !== "detail" || !isMember(selected.id)) return;
+    const channel = supabase.channel(`moon-group-chat-${selected.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "moon_group_messages", filter: `group_id=eq.${selected.id}` }, (payload) => {
+        setMessages((old) => old.some((m) => m.id === payload.new.id) ? old : [...old, payload.new]);
+      }).subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [selected?.id, view, memberships]);
+
+  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+
+  async function sendMessage(event) {
+    event?.preventDefault();
+    const text = messageText.trim();
+    if (!text || !selected || !currentUserId || sending || !isMember(selected.id)) return;
+    setSending(true);
+    const { error } = await supabase.from("moon_group_messages").insert({ group_id: selected.id, user_id: currentUserId, content: text });
+    if (error) setFeedback(error.message); else setMessageText("");
+    setSending(false);
+    if (!error) {
+      const { data } = await supabase.from("moon_group_messages").select("*").eq("group_id", selected.id).order("created_at", { ascending: true }).limit(150);
+      if (data) setMessages(data);
+    }
+  }
+
+
+  const dateLabel = (g) => {
+    if (!g.event_date) return "Data a definir";
+    const d = new Date(`${g.event_date}T00:00:00`);
+    return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }) + (g.event_time ? ` · ${g.event_time.slice(0,5)}` : "");
+  };
+  const countMembers = (groupId) => memberships.filter((m) => m.group_id === groupId).length;
+  const countConfirmed = (groupId) => memberships.filter((m) => m.group_id === groupId && m.attendance_confirmed).length;
+  const profileName = (profile) => profile?.display_name || profile?.name || "Participante MOON";
+
+  return <section style={{ minHeight: "100vh", background: "transparent", color: "#FFFFFF", padding: "20px 14px 100px", boxSizing: "border-box", fontFamily: "inherit" }}>
+    <div style={{ maxWidth: 900, margin: "0 auto" }}>
+      <header style={{ padding: "8px 4px 18px", textAlign: "left" }}>
+        <button type="button" onClick={onBack} aria-label="Voltar para eventos" style={{ display: "inline-flex", alignItems: "center", gap: 8, margin: "0 0 12px", padding: "7px 0", border: 0, background: "transparent", color: "#FFFFFF", fontSize: 12, fontWeight: 500, letterSpacing: ".3px", cursor: "pointer" }}><span style={{ fontSize: 19, lineHeight: 1 }}>‹</span> Voltar</button>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <p style={{ margin: 0, color: "#FFFFFF", fontSize: 13, lineHeight: 1.6, letterSpacing: .2 }}>Encontre lugares, eventos e pessoas</p>
+            <h1 style={{ margin: "8px 0 0", fontWeight: 500, letterSpacing: 2.4, fontSize: "clamp(23px, 5.5vw, 30px)", color: GOLD, textTransform: "uppercase" }}>EXPERIÊNCIAS</h1>
+          </div>
+          <button aria-label="Criar grupo" title="Criar grupo" onClick={() => { setShowCreate((v) => !v); setFeedback(""); }} style={{ width: 38, height: 38, minWidth: 38, marginTop: -3, borderRadius: "50%", border: `1px solid ${GOLD}`, background: "transparent", color: GOLD, fontSize: 24, fontWeight: 300, display: "grid", placeItems: "center", cursor: "pointer" }}>+</button>
+        </div>
+
+      </header>
+      {feedback && <div role="status" style={{ color: GOLD, padding: "12px 14px", borderRadius: 10, border: "1px solid rgba(201,181,138,.25)", background: "rgba(201,181,138,.06)", marginBottom: 14, fontSize: 12 }}>{feedback}</div>}
+
+      {!selected && <>
+        <div style={{ display: "flex", justifyContent: "flex-start", gap: 8, marginBottom: 16, padding: 3, borderRadius: 999, border: "1px solid rgba(201,181,138,.25)", background: "rgba(0,0,0,.06)", width: "fit-content" }}>
+          <button aria-label="Descobrir grupos" title="Descobrir grupos" onClick={() => { setView("discover"); setFeedback(""); }} style={{ width: 44, height: 40, border: "none", borderRadius: 999, background: view === "discover" ? "rgba(201,181,138,.18)" : "transparent", color: view === "discover" ? GOLD : "#FFFFFF", fontSize: 19, cursor: "pointer" }}>⌕</button>
+          <button aria-label="Meus grupos" title="Meus grupos" onClick={() => { setView("mine"); setFeedback(""); }} style={{ width: 44, height: 40, border: "none", borderRadius: 999, background: view === "mine" ? "rgba(201,181,138,.18)" : "transparent", color: view === "mine" ? GOLD : "#FFFFFF", fontSize: 18, cursor: "pointer" }}>▤</button>
+        </div>
+        <div style={{ marginTop: 6, marginBottom: 18, width: "100%", height: 124, borderRadius: 18, overflow: "hidden", position: "relative", background: "linear-gradient(110deg, rgba(10,10,10,.85), rgba(201,181,138,.18)), radial-gradient(circle at 70% 20%, #79654c, #171717 70%)", border: "1px solid rgba(201,181,138,.18)" }}>
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(0,0,0,.55), transparent 80%)" }} />
+          <div style={{ position: "absolute", left: 18, bottom: 16, color: GOLD, fontSize: 11, letterSpacing: 2, fontWeight: 600 }}>PLANOS QUE COMEÇAM AQUI</div>
+        </div>
+        {showCreate && <form onSubmit={createGroup} style={{ ...panel, padding: 16, display: "grid", gap: 10, marginBottom: 18 }}>
+          <h2 style={{ margin: "2px 0 8px", fontSize: 17, fontWeight: 500, color: "#FFFFFF" }}>Criar experiência</h2>
+          <input style={field} placeholder="Nome do grupo *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={70} required />
+          <textarea style={{ ...field, minHeight: 90, resize: "vertical" }} placeholder="Conte um pouco sobre o plano..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={500} />
+          <input style={field} placeholder="URL da imagem de capa (opcional)" value={form.cover_url} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} />
+          <input style={field} placeholder="Local / endereço" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+          <input style={field} placeholder="Cidade" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <input type="date" style={field} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            <input type="time" style={field} value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} />
+          </div>
+          <select style={field} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>{categories.map((c) => <option key={c}>{c}</option>)}</select>
+          <input type="number" min="2" style={field} placeholder="Limite de participantes (opcional)" value={form.max_participants} onChange={(e) => setForm({ ...form, max_participants: e.target.value })} />
+          <select style={field} value={form.visibility} onChange={(e) => setForm({ ...form, visibility: e.target.value })}><option value="public">Público, todos podem encontrar</option><option value="private">Privado, acesso restrito</option></select>
+          <button disabled={creating} type="submit" style={{ ...button, opacity: creating ? .6 : 1 }}>{creating ? "CRIANDO..." : "CRIAR GRUPO"}</button>
+          <button type="button" onClick={() => setShowCreate(false)} style={{ ...button, borderColor: "#333", background: "transparent", color: "#FFFFFF" }}>CANCELAR</button>
+        </form>}
+
+        {loading ? <div style={{ color: "#FFFFFF", textAlign: "center", padding: 35 }}>Carregando grupos...</div> : (view === "mine" ? visibleGroups.filter((g) => isMember(g.id)) : visibleGroups).length === 0 ? <div style={{ ...panel, textAlign: "center", padding: 28, color: "#FFFFFF", fontSize: 13 }}>{view === "mine" ? "Você ainda não entrou em nenhum grupo." : "Nenhum grupo encontrado. Que tal criar o primeiro?"}</div> : view === "mine" ? <div style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+          {visibleGroups.filter((g) => isMember(g.id)).map((g) => <button key={g.id} onClick={() => openGroup(g)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, textAlign: "left", padding: 12, borderRadius: 16, border: "1px solid rgba(201,181,138,.18)", background: "transparent", color: "#FFFFFF", cursor: "pointer" }}>
+            {g.cover_url ? <img src={g.cover_url} alt="" style={{ width: 58, height: 58, borderRadius: 14, objectFit: "cover", flexShrink: 0 }} /> : <div style={{ width: 58, height: 58, borderRadius: 14, background: "rgba(201,181,138,.12)", display: "grid", placeItems: "center", color: GOLD, fontSize: 23, flexShrink: 0 }}>☾</div>}
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ color: "#FFFFFF", fontSize: 14, fontWeight: 600, marginBottom: 4 }}>{g.name}</div><div style={{ color: "#FFFFFF", opacity: .88, fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.description || g.location || "Abra o grupo para conversar"}</div><div style={{ color: GOLD, fontSize: 10, marginTop: 5 }}>{countMembers(g.id)} membros · {countConfirmed(g.id)} confirmados</div></div><span style={{ color: GOLD, fontSize: 20 }}>›</span>
+          </button>)}
+        </div> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 270px), 1fr))", gap: 12, marginBottom: 14 }}>
+          {visibleGroups.map((g) => <article key={g.id} style={{ ...panel, overflow: "hidden" }}>
+            {g.cover_url ? <img src={g.cover_url} alt="Capa do grupo" style={{ width: "100%", height: 150, objectFit: "cover", display: "block" }} /> : <div style={{ height: 130, background: "radial-gradient(circle at 50% 30%, rgba(201,181,138,.15), #0a0a0a 72%)", display: "grid", placeItems: "center", color: GOLD, fontSize: 30 }}>☾</div>}
+            <div style={{ padding: 14 }}>
+              <div style={{ color: GOLD, fontSize: 9, letterSpacing: 1.5, marginBottom: 6 }}>{g.category || "EXPERIÊNCIA"} · {g.visibility === "private" ? "PRIVADO" : "PÚBLICO"}</div>
+              <h3 style={{ margin: "0 0 7px", fontSize: 17, fontWeight: 500, color: "#FFFFFF" }}>{g.name}</h3>
+              <p style={{ color: "#FFFFFF", fontSize: 12, lineHeight: 1.55, minHeight: 34, margin: "0 0 10px" }}>{g.description || "Um novo encontro pode começar aqui."}</p>
+              <div style={{ color: "#FFFFFF", fontSize: 11, lineHeight: 1.8 }}>⌖ {g.location || g.city || "Local a definir"}<br/>◷ {dateLabel(g)}<br/>♧ {g.max_participants ? `Limite de ${g.max_participants} participantes` : "Participantes e confirmações no grupo"}</div>
+              <button onClick={() => openGroup(g)} style={{ ...button, width: "100%", marginTop: 12 }}>VER GRUPO</button>
+            </div>
+          </article>)}
+        </div>}
+      </>}
+
+      {selected && <>
+        <div style={{ ...panel, overflow: "hidden", marginBottom: 14 }}>
+          {selected.cover_url ? <img src={selected.cover_url} alt="Capa do grupo" style={{ width: "100%", maxHeight: 260, objectFit: "cover" }} /> : <div style={{ height: 150, display: "grid", placeItems: "center", background: "radial-gradient(circle, rgba(201,181,138,.18), #080808 70%)", color: GOLD, fontSize: 42 }}>☾</div>}
+          <div style={{ padding: 16 }}>
+            <div style={{ color: GOLD, letterSpacing: 1.5, fontSize: 10 }}>{selected.category} · {selected.visibility === "private" ? "PRIVADO" : "PÚBLICO"}</div>
+            <h2 style={{ fontSize: 23, fontWeight: 500, margin: "7px 0" }}>{selected.name}</h2>
+            <p style={{ color: "#999", fontSize: 13, lineHeight: 1.65 }}>{selected.description}</p>
+            <div style={{ color: "#f4ead7", fontSize: 12, lineHeight: 2 }}>⌖ {selected.location || selected.city || "Local a definir"}<br/>◷ {dateLabel(selected)}<br/>♧ {members.length} membros · {members.filter((m) => m.attendance_confirmed).length} confirmados</div>
+            {!isMember(selected.id) ? <div style={{ display: "grid", gap: 8, marginTop: 14 }}><button disabled={busy} onClick={() => joinGroup(selected, false)} style={button}>ENTRAR NO GRUPO</button><button disabled={busy} onClick={() => joinGroup(selected, true)} style={{ ...button, background: "#c9b58a", color: "#090909" }}>ENTRAR E CONFIRMAR PRESENÇA</button></div> : <div style={{ display: "grid", gap: 8, marginTop: 14 }}><button disabled={busy} onClick={() => toggleAttendance(selected)} style={{ ...button, background: myMembership(selected.id)?.attendance_confirmed ? "rgba(201,181,138,.06)" : "#c9b58a", color: myMembership(selected.id)?.attendance_confirmed ? GOLD : "#090909" }}>{myMembership(selected.id)?.attendance_confirmed ? "✓ PRESENÇA CONFIRMADA · CANCELAR" : "CONFIRMAR PRESENÇA"}</button><button disabled={busy} onClick={() => leaveGroup(selected)} style={{ ...button, color: "#9a706f", borderColor: "#493131", background: "transparent" }}>SAIR DO GRUPO</button>{selected.creator_id === currentUserId ? <button disabled={busy} onClick={() => deleteGroup(selected)} style={{ ...button, color: "#a86e6e", borderColor: "#492b2b", background: "transparent" }}>EXCLUIR GRUPO</button> : null}</div>}
+          </div>
+        </div>
+        <section style={{ ...panel, padding: 14, marginBottom: 14 }}>
+          <h3 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 500 }}>Participantes <span style={{ color: GOLD }}>{members.length}</span></h3>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 8 }}>
+            {members.map((m) => <div key={m.id} style={{ border: "1px solid #202020", borderRadius: 10, padding: 10, display: "flex", alignItems: "center", gap: 8 }}>
+              {m.profile?.photo_url || m.profile?.avatar_url || m.profile?.profile_photo ? <img src={m.profile.photo_url || m.profile.avatar_url || m.profile.profile_photo} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#222", display: "grid", placeItems: "center", color: GOLD }}>{profileName(m.profile).slice(0, 1).toUpperCase()}</div>}
+              <div style={{ minWidth: 0 }}><div style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{profileName(m.profile)}</div><div style={{ fontSize: 9, color: m.attendance_confirmed ? GOLD : "#777", marginTop: 3 }}>{m.role === "owner" ? "CRIADOR" : m.attendance_confirmed ? "PRESENÇA CONFIRMADA" : "MEMBRO"}</div></div>
+            </div>)}
+          </div>
+        </section>
+        {isMember(selected.id) && <section style={{ ...panel, padding: 14 }}>
+          <h3 style={{ margin: "0 0 12px", fontSize: 14, fontWeight: 500 }}>Chat do grupo</h3>
+          <div style={{ background: "#070707", border: "1px solid #202020", borderRadius: 12, minHeight: 240, maxHeight: 430, overflowY: "auto", padding: 10 }}>
+            {messages.length === 0 && <div style={{ color: "#f4ead7", fontSize: 12, textAlign: "center", padding: 35 }}>Comece a conversa do grupo ✨</div>}
+            {messages.map((m) => <div key={m.id} style={{ display: "flex", justifyContent: m.user_id === currentUserId ? "flex-end" : "flex-start", marginBottom: 8 }}><div style={{ maxWidth: "85%", background: m.user_id === currentUserId ? "rgba(201,181,138,.14)" : "#151515", border: `1px solid ${m.user_id === currentUserId ? "rgba(201,181,138,.25)" : "#222"}`, borderRadius: 12, padding: "9px 11px" }}><div style={{ fontSize: 12, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.content}</div><div style={{ textAlign: "right", color: "#f4ead7", fontSize: 9, marginTop: 5 }}>{new Date(m.created_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div></div></div>)}
+            <div ref={messagesEndRef} />
+          </div>
+          <form onSubmit={sendMessage} style={{ display: "flex", gap: 8, marginTop: 10 }}><input style={{ ...field, flex: 1 }} value={messageText} onChange={(e) => setMessageText(e.target.value)} placeholder="Mensagem para o grupo..." maxLength={2000} /><button disabled={sending || !messageText.trim()} style={{ ...button, padding: "0 16px", opacity: sending || !messageText.trim() ? .5 : 1 }}>{sending ? "..." : "ENVIAR"}</button></form>
+        </section>}
+      </>}
+    </div>
+  </section>;
+}
+
 
 export default App;
 
@@ -19570,7 +19794,7 @@ export default App;
                       </div>
 
                       {profileForm.bio && (
-                        <p style={{ color: "#aaa59b", fontSize: "13px", lineHeight: "1.7", margin: "20px 0 0" }}>
+                        <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: "1.7", margin: "20px 0 0" }}>
                           {profileForm.bio}
                         </p>
                       )}
@@ -19578,11 +19802,11 @@ export default App;
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", marginTop: "22px" }}>
                         <button type="button" onClick={() => openFollowList({ id: currentUserId, name: profileDisplayName || "Seu perfil" }, "followers")} style={{ minHeight: "62px", border: "1px solid #29251f", borderRadius: "8px", background: "#090909", color: "#f4ead7", cursor: "pointer" }}>
                           <strong style={{ display: "block", color: "#c9b58a", fontSize: "19px", fontWeight: 500 }}>{followCounts[currentUserId]?.followers ?? "·"}</strong>
-                          <span style={{ display: "block", marginTop: "4px", color: "#918a7e", fontSize: "9px", letterSpacing: "1.3px" }}>SEGUIDORES</span>
+                          <span style={{ display: "block", marginTop: "4px", color: "#f4ead7", fontSize: "9px", letterSpacing: "1.3px" }}>SEGUIDORES</span>
                         </button>
                         <button type="button" onClick={() => openFollowList({ id: currentUserId, name: profileDisplayName || "Seu perfil" }, "following")} style={{ minHeight: "62px", border: "1px solid #29251f", borderRadius: "8px", background: "#090909", color: "#f4ead7", cursor: "pointer" }}>
                           <strong style={{ display: "block", color: "#c9b58a", fontSize: "19px", fontWeight: 500 }}>{followCounts[currentUserId]?.following ?? "·"}</strong>
-                          <span style={{ display: "block", marginTop: "4px", color: "#918a7e", fontSize: "9px", letterSpacing: "1.3px" }}>SEGUINDO</span>
+                          <span style={{ display: "block", marginTop: "4px", color: "#f4ead7", fontSize: "9px", letterSpacing: "1.3px" }}>SEGUINDO</span>
                         </button>
                       </div>
 
