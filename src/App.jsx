@@ -786,6 +786,14 @@ function App() {
   const [moonStoryConnections, setMoonStoryConnections] = useState([]);
   const moonStoryVideoRef = useRef(null);
   const moonStoryCameraVideoRef = useRef(null);
+  const moonStoryRecorderRef = useRef(null);
+  const moonStoryRecordingChunksRef = useRef([]);
+  const moonStoryHoldTimerRef = useRef(null);
+  const moonStoryRecordingLimitRef = useRef(null);
+  const moonStoryRecordingStartedRef = useRef(0);
+  const moonStoryRecordingActiveRef = useRef(false);
+  const [moonStoryRecording, setMoonStoryRecording] = useState(false);
+  const [moonStoryRecordingSeconds, setMoonStoryRecordingSeconds] = useState(0);
 
   const notificationAudioContextRef = useRef(null);
 
@@ -3756,7 +3764,7 @@ function App() {
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: false,
+        audio: true,
       });
       setMoonStoryCameraStream(stream);
     } catch (error) {
@@ -3773,6 +3781,12 @@ function App() {
   }
 
   function stopMoonStoryCamera() {
+    clearMoonStoryRecordingTimers();
+    if (moonStoryRecorderRef.current?.state === 'recording') {
+      try { moonStoryRecorderRef.current.stop(); } catch {}
+    }
+    moonStoryRecordingActiveRef.current = false;
+    setMoonStoryRecording(false);
     if (moonStoryCameraStream) moonStoryCameraStream.getTracks().forEach((track) => track.stop());
     setMoonStoryCameraStream(null);
     if (moonStoryCameraVideoRef.current) moonStoryCameraVideoRef.current.srcObject = null;
@@ -3793,6 +3807,107 @@ function App() {
       if (video.srcObject === moonStoryCameraStream) video.srcObject = null;
     };
   }, [moonStoryComposerOpen, moonStoryCameraStream]);
+
+  function clearMoonStoryRecordingTimers() {
+    if (moonStoryHoldTimerRef.current) window.clearTimeout(moonStoryHoldTimerRef.current);
+    if (moonStoryRecordingLimitRef.current) window.clearTimeout(moonStoryRecordingLimitRef.current);
+    moonStoryHoldTimerRef.current = null;
+    moonStoryRecordingLimitRef.current = null;
+  }
+
+  function startMoonStoryVideoRecording() {
+    const stream = moonStoryCameraStream;
+    if (!stream || moonStoryRecordingActiveRef.current) return;
+    if (typeof MediaRecorder === 'undefined') {
+      setMoonStoryCameraError('Este navegador não permite gravar vídeos diretamente. Você ainda pode escolher um vídeo da galeria.');
+      return;
+    }
+    try {
+      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+        .find((type) => MediaRecorder.isTypeSupported?.(type)) || '';
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      moonStoryRecorderRef.current = recorder;
+      moonStoryRecordingChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data?.size) moonStoryRecordingChunksRef.current.push(event.data);
+      };
+      recorder.onerror = () => {
+        moonStoryRecordingActiveRef.current = false;
+        setMoonStoryRecording(false);
+        setMoonStoryCameraError('Não foi possível gravar o vídeo. Tente novamente ou escolha um vídeo da galeria.');
+      };
+      recorder.onstop = () => {
+        const chunks = moonStoryRecordingChunksRef.current;
+        const type = recorder.mimeType || chunks[0]?.type || 'video/webm';
+        const blob = new Blob(chunks, { type });
+        moonStoryRecordingChunksRef.current = [];
+        moonStoryRecorderRef.current = null;
+        moonStoryRecordingActiveRef.current = false;
+        setMoonStoryRecording(false);
+        clearMoonStoryRecordingTimers();
+        if (blob.size) {
+          const extension = type.includes('mp4') ? 'mp4' : 'webm';
+          const videoFile = new File([blob], `moon-story-${Date.now()}.${extension}`, { type, lastModified: Date.now() });
+          handleMoonStoryFile(videoFile);
+          showToast({ title: 'VÍDEO CAPTURADO', body: 'Agora personalize seu Story antes de compartilhar.', duration: 3000 });
+        }
+      };
+      recorder.start(250);
+      moonStoryRecordingActiveRef.current = true;
+      moonStoryRecordingStartedRef.current = Date.now();
+      setMoonStoryRecording(true);
+      setMoonStoryRecordingSeconds(0);
+      const ticker = window.setInterval(() => {
+        if (!moonStoryRecordingActiveRef.current) { window.clearInterval(ticker); return; }
+        setMoonStoryRecordingSeconds(Math.min(15, (Date.now() - moonStoryRecordingStartedRef.current) / 1000));
+      }, 100);
+      moonStoryRecordingLimitRef.current = window.setTimeout(() => {
+        if (moonStoryRecorderRef.current?.state === 'recording') moonStoryRecorderRef.current.stop();
+        window.clearInterval(ticker);
+      }, 15000);
+      moonStoryRecorderRef.current.__moonTicker = ticker;
+    } catch (error) {
+      console.error('ERRO AO GRAVAR STORY:', error);
+      setMoonStoryCameraError('Não foi possível iniciar a gravação neste navegador. Você pode escolher um vídeo da galeria.');
+    }
+  }
+
+  function finishMoonStoryVideoRecording() {
+    clearMoonStoryRecordingTimers();
+    const recorder = moonStoryRecorderRef.current;
+    if (recorder?.state === 'recording') {
+      if (recorder.__moonTicker) window.clearInterval(recorder.__moonTicker);
+      recorder.stop();
+    }
+  }
+
+  function handleMoonStoryCapturePointerDown(event) {
+    if (!moonStoryCameraStream || moonStoryRecordingActiveRef.current) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    clearMoonStoryRecordingTimers();
+    moonStoryHoldTimerRef.current = window.setTimeout(() => {
+      startMoonStoryVideoRecording();
+    }, 180);
+  }
+
+  function handleMoonStoryCapturePointerCancel() {
+    if (moonStoryHoldTimerRef.current) {
+      window.clearTimeout(moonStoryHoldTimerRef.current);
+      moonStoryHoldTimerRef.current = null;
+    }
+    if (moonStoryRecordingActiveRef.current) finishMoonStoryVideoRecording();
+  }
+
+  function handleMoonStoryCapturePointerUp() {
+    if (moonStoryHoldTimerRef.current) {
+      window.clearTimeout(moonStoryHoldTimerRef.current);
+      moonStoryHoldTimerRef.current = null;
+      if (!moonStoryRecordingActiveRef.current) captureMoonStoryPhoto();
+      return;
+    }
+    if (moonStoryRecordingActiveRef.current) finishMoonStoryVideoRecording();
+  }
 
   async function captureMoonStoryPhoto() {
     const video = moonStoryCameraVideoRef.current;
@@ -3822,11 +3937,17 @@ function App() {
     resetMoonStoryComposer();
     loadMoonStoryConnections();
     setMoonStoryComposerOpen(true);
-    showToast({ title: 'PERMITA O ACESSO À CÂMERA', body: 'A MOON vai abrir a câmera para você capturar seu Story.', duration: 3600 });
+    showToast({ title: 'PERMITA O ACESSO À CÂMERA E AO MICROFONE', body: 'A MOON precisa da câmera para fotos e do microfone para gravar vídeos com áudio.', duration: 3600 });
     startMoonStoryCamera();
   }
 
   function resetMoonStoryComposer() {
+    clearMoonStoryRecordingTimers();
+    if (moonStoryRecorderRef.current?.state === 'recording') {
+      try { moonStoryRecorderRef.current.stop(); } catch {}
+    }
+    moonStoryRecordingActiveRef.current = false;
+    setMoonStoryRecording(false);
     if (moonStoryCameraStream) moonStoryCameraStream.getTracks().forEach((track) => track.stop());
     setMoonStoryCameraStream(null);
     setMoonStoryCameraError('');
@@ -14683,7 +14804,7 @@ const filteredConversations = conversations
 
             {!moonStoryFile ? <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '34px', padding: '20px 16px 24px' }}>
               <label title="Abrir galeria de fotos e vídeos" aria-label="Abrir galeria" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '5px', minWidth: '58px', color: '#e0c98f', cursor: 'pointer' }}><span style={{ width: '48px', height: '48px', display: 'grid', placeItems: 'center', borderRadius: '15px', background: '#191713', border: '1px solid rgba(214,189,128,.55)', boxShadow: '0 5px 18px rgba(0,0,0,.25)' }}><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="15" height="15" rx="2.2"/><path d="M7 5V3.8A1.8 1.8 0 0 1 8.8 2h11.4A1.8 1.8 0 0 1 22 3.8v11.4a1.8 1.8 0 0 1-1.8 1.8H18"/><circle cx="8" cy="10" r="1.2"/><path d="m4 17 4.5-4 3 2.5 2-1.7 4.5 3.7"/></svg></span><span style={{ color: '#b9ad97', fontSize: '9px', letterSpacing: '.4px' }}>Galeria</span><input type="file" accept="image/*,video/*" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; handleMoonStoryFile(file); }} style={{ display: 'none' }} /></label>
-              <button type="button" title="Capturar foto" aria-label="Capturar foto para o Story" onClick={captureMoonStoryPhoto} disabled={!moonStoryCameraStream} style={{ width: '76px', height: '76px', display: 'grid', placeItems: 'center', borderRadius: '50%', border: '2px solid #d6bd80', background: 'linear-gradient(145deg,#e9d6a2,#b99a5c)', boxShadow: '0 0 0 6px rgba(201,181,138,.09), 0 0 28px rgba(201,181,138,.12)', cursor: moonStoryCameraStream ? 'pointer' : 'not-allowed', opacity: moonStoryCameraStream ? 1 : .55 }}><span style={{ width: '58px', height: '58px', display: 'block', borderRadius: '50%', border: '2px solid #18150f', background: '#d8c28e' }} /></button>
+              <button type="button" title="Toque para foto · Segure para vídeo" aria-label="Toque para tirar uma foto ou pressione e segure para gravar um vídeo" onPointerDown={handleMoonStoryCapturePointerDown} onPointerUp={handleMoonStoryCapturePointerUp} onPointerCancel={handleMoonStoryCapturePointerCancel} onLostPointerCapture={handleMoonStoryCapturePointerCancel} onContextMenu={(event) => event.preventDefault()} disabled={!moonStoryCameraStream} style={{ position: 'relative', width: '76px', height: '76px', display: 'grid', placeItems: 'center', borderRadius: '50%', border: moonStoryRecording ? '3px solid #e36c68' : '2px solid #d6bd80', background: moonStoryRecording ? 'rgba(227,108,104,.18)' : 'linear-gradient(145deg,#e9d6a2,#b99a5c)', boxShadow: moonStoryRecording ? '0 0 0 7px rgba(227,108,104,.13), 0 0 28px rgba(227,108,104,.22)' : '0 0 0 6px rgba(201,181,138,.09), 0 0 28px rgba(201,181,138,.12)', cursor: moonStoryCameraStream ? 'pointer' : 'not-allowed', opacity: moonStoryCameraStream ? 1 : .55, touchAction: 'none', userSelect: 'none' }}><span style={{ width: moonStoryRecording ? '30px' : '58px', height: moonStoryRecording ? '30px' : '58px', display: 'block', borderRadius: moonStoryRecording ? '8px' : '50%', border: moonStoryRecording ? '0' : '2px solid #18150f', background: moonStoryRecording ? '#e36c68' : '#d8c28e', transition: 'all .12s ease' }} />{moonStoryRecording ? <span style={{ position: 'absolute', top: '-27px', left: '50%', transform: 'translateX(-50%)', color: '#f2aaa5', fontSize: '10px', fontWeight: 700, whiteSpace: 'nowrap', letterSpacing: '.5px' }}>● {moonStoryRecordingSeconds.toFixed(1)}s / 15s</span> : null}</button>
             </div> : <div style={{ padding: '12px 18px 28px' }}>
               {moonStoryFile.type.startsWith('video/') ? <div style={{ padding: '13px 0 15px', borderBottom: '1px solid rgba(201,181,138,.12)', marginBottom: '14px' }}><div style={{ display: 'flex', justifyContent: 'space-between', color: '#d6bd80', fontSize: '11px', marginBottom: '9px' }}><span>AJUSTAR TRECHO</span><strong>{Math.max(1, Math.min(15, moonStoryTrimEnd - moonStoryTrimStart)).toFixed(0)}s / 15s</strong></div><label style={{ display: 'block', color: '#f4ead7', fontSize: '10px' }}>Início · {moonStoryTrimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(0, moonStoryVideoDuration - 1)} step="0.1" value={moonStoryTrimStart} onChange={(event) => { const value = Number(event.target.value); setMoonStoryTrimStart(Math.min(value, Math.max(0, moonStoryTrimEnd - 1))); if (moonStoryVideoRef.current) moonStoryVideoRef.current.currentTime = value; }} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', margin: '8px 0 12px' }} /></label><label style={{ display: 'block', color: '#f4ead7', fontSize: '10px' }}>Fim · {moonStoryTrimEnd.toFixed(1)}s<input type="range" min={Math.min(moonStoryVideoDuration, moonStoryTrimStart + 1)} max={Math.max(1, moonStoryVideoDuration)} step="0.1" value={moonStoryTrimEnd} onChange={(event) => setMoonStoryTrimEnd(Math.min(Number(event.target.value), moonStoryTrimStart + 15, moonStoryVideoDuration))} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', marginTop: '8px' }} /></label></div> : null}
 
