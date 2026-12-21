@@ -729,6 +729,9 @@ function App() {
   const [moonStoriesLoading, setMoonStoriesLoading] = useState(false);
   const [moonStoryComposerOpen, setMoonStoryComposerOpen] = useState(false);
   const [moonStoryFile, setMoonStoryFile] = useState(null);
+  const [moonStoryCameraStream, setMoonStoryCameraStream] = useState(null);
+  const [moonStoryCameraLoading, setMoonStoryCameraLoading] = useState(false);
+  const [moonStoryCameraError, setMoonStoryCameraError] = useState('');
   const [moonStoryPreviewUrl, setMoonStoryPreviewUrl] = useState('');
   const [moonStoryCaption, setMoonStoryCaption] = useState('');
   const [moonStoryCaptionOpen, setMoonStoryCaptionOpen] = useState(false);
@@ -782,6 +785,7 @@ function App() {
   const [moonStoryExperienceDragging, setMoonStoryExperienceDragging] = useState(false);
   const [moonStoryConnections, setMoonStoryConnections] = useState([]);
   const moonStoryVideoRef = useRef(null);
+  const moonStoryCameraVideoRef = useRef(null);
 
   const notificationAudioContextRef = useRef(null);
 
@@ -3742,7 +3746,92 @@ function App() {
     }
   }
 
+  async function startMoonStoryCamera() {
+    if (moonStoryCameraLoading || moonStoryCameraStream) return;
+    setMoonStoryCameraLoading(true);
+    setMoonStoryCameraError('');
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Este navegador não disponibiliza acesso à câmera. Use a galeria ou abra a MOON em um navegador atualizado com HTTPS.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      setMoonStoryCameraStream(stream);
+    } catch (error) {
+      console.error('ERRO AO ABRIR CÂMERA DO STORY:', error);
+      const denied = error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError';
+      const message = denied
+        ? 'A câmera não foi autorizada. Libere a permissão nas configurações do navegador e tente novamente.'
+        : (error?.message || 'Não foi possível abrir a câmera. Você ainda pode escolher uma foto ou vídeo da galeria.');
+      setMoonStoryCameraError(message);
+      showToast({ title: denied ? 'PERMISSÃO DA CÂMERA' : 'CÂMERA INDISPONÍVEL', body: message, duration: 5200 });
+    } finally {
+      setMoonStoryCameraLoading(false);
+    }
+  }
+
+  function stopMoonStoryCamera() {
+    if (moonStoryCameraStream) moonStoryCameraStream.getTracks().forEach((track) => track.stop());
+    setMoonStoryCameraStream(null);
+    if (moonStoryCameraVideoRef.current) moonStoryCameraVideoRef.current.srcObject = null;
+  }
+
+  useEffect(() => {
+    if (!moonStoryCameraStream) return;
+    if (!moonStoryComposerOpen) {
+      moonStoryCameraStream.getTracks().forEach((track) => track.stop());
+      setMoonStoryCameraStream(null);
+      return;
+    }
+    const video = moonStoryCameraVideoRef.current;
+    if (!video) return;
+    video.srcObject = moonStoryCameraStream;
+    video.play().catch((error) => console.warn('Não foi possível iniciar a prévia da câmera:', error));
+    return () => {
+      if (video.srcObject === moonStoryCameraStream) video.srcObject = null;
+    };
+  }, [moonStoryComposerOpen, moonStoryCameraStream]);
+
+  async function captureMoonStoryPhoto() {
+    const video = moonStoryCameraVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      showToast({ title: 'CÂMERA AINDA CARREGANDO', body: 'Aguarde um instante para capturar a foto.', duration: 2600 });
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        setMoonStoryCameraError('Não foi possível capturar a foto. Tente novamente.');
+        return;
+      }
+      const photo = new File([blob], `moon-story-${Date.now()}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+      handleMoonStoryFile(photo);
+      stopMoonStoryCamera();
+      showToast({ title: 'FOTO CAPTURADA', body: 'Agora personalize seu Story antes de compartilhar.', duration: 3000 });
+    }, 'image/jpeg', 0.92);
+  }
+
+  function openMoonStoryComposer() {
+    resetMoonStoryComposer();
+    loadMoonStoryConnections();
+    setMoonStoryComposerOpen(true);
+    showToast({ title: 'PERMITA O ACESSO À CÂMERA', body: 'A MOON vai abrir a câmera para você capturar seu Story.', duration: 3600 });
+    startMoonStoryCamera();
+  }
+
   function resetMoonStoryComposer() {
+    if (moonStoryCameraStream) moonStoryCameraStream.getTracks().forEach((track) => track.stop());
+    setMoonStoryCameraStream(null);
+    setMoonStoryCameraError('');
+    setMoonStoryCameraLoading(false);
+    if (moonStoryCameraVideoRef.current) moonStoryCameraVideoRef.current.srcObject = null;
     if (moonStoryPreviewUrl) URL.revokeObjectURL(moonStoryPreviewUrl);
     setMoonStoryFile(null);
     setMoonStoryPreviewUrl('');
@@ -3786,6 +3875,7 @@ function App() {
 
   function handleMoonStoryFile(file) {
     if (!file) return;
+    stopMoonStoryCamera();
     if (!file.type?.startsWith('image/') && !file.type?.startsWith('video/')) {
       setMoonStoryFeedback('Escolha uma foto ou um vídeo.');
       return;
@@ -13188,7 +13278,7 @@ const filteredConversations = conversations
 
                         <div style={{
                           display: "grid",
-                          gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
+                          gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
                           gap: "8px",
                         }}>
                           {[
@@ -14189,37 +14279,9 @@ const filteredConversations = conversations
       {/* MAPA MOON */}
 
       {screen === "map" && (
-        <section style={{ width: "100%", maxWidth: "1000px", minHeight: "100vh", padding: "35px 20px" }}>
+        <section style={{ position: "fixed", inset: 0, zIndex: 1500, width: "100vw", height: "100dvh", maxWidth: "none", minHeight: "100dvh", padding: 0, margin: 0, overflow: "hidden", background: "#080b10" }}>
 
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-start",
-              marginBottom: "18px",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => { setScreen("inside"); setMessage(""); setSelectedMapPoint(null); setMapCenterRequest(null); setSelectedMapProfile(null); }}
-              style={{
-                border: "none",
-                background: "transparent",
-                color: "#c9b58a",
-                fontSize: "10px",
-                letterSpacing: "1.8px",
-                cursor: "pointer",
-                padding: "4px 0",
-              }}
-            >
-              ← VOLTAR PARA DESCOBERTA
-            </button>
-          </div>
-
-          <div style={{ textAlign: "center", marginBottom: "28px" }}>
-            <div className="moon-logo">MOON</div>
-            <p className="moon-tagline">FIND YOUR NIGHT.</p>
-            <p style={{ color: "#f4ead7", fontSize: "11px", letterSpacing: "2px", marginTop: "20px" }}>MAPA / DESCUBRIR</p>
-          </div>
+          <button type="button" onClick={() => { setScreen("inside"); setMessage(""); setSelectedMapPoint(null); setMapCenterRequest(null); setSelectedMapProfile(null); }} aria-label="Voltar" style={{ position: "absolute", zIndex: 1600, top: "max(14px, env(safe-area-inset-top))", left: "14px", width: "42px", height: "42px", border: "1px solid rgba(244,234,215,.28)", borderRadius: "50%", background: "rgba(8,10,14,.62)", backdropFilter: "blur(14px)", color: "#f4ead7", fontSize: "22px", cursor: "pointer" }}>‹</button>
 
           {(() => {
             const defaultCenter = [-15.793889, -47.882778];
@@ -14229,14 +14291,13 @@ const filteredConversations = conversations
             const mapCenter = mapCenterRequest || currentCenter;
 
             return (
-              <div>
-                <div style={{ display: "flex", justifyContent: "center", marginBottom: "12px" }}>
-                  <button type="button" onClick={() => setShowMapFilters((current) => !current)} style={{ height: "36px", padding: "0 16px", border: "1px solid #c9b58a", background: showMapFilters ? "#15130f" : "#0b0b0b", color: "#c9b58a", fontSize: "8px", letterSpacing: "1.6px", cursor: "pointer" }}>
-                    FILTROS{(identityFilter || sexualityFilter || positionFilter || availabilityFilter || minAge !== 18 || maxAge !== 65) ? " · ATIVOS" : ""}
-                  </button>
+              <div style={{ position: "absolute", inset: 0 }}>
+                <div style={{ position: "absolute", zIndex: 1500, top: "max(14px, env(safe-area-inset-top))", right: "14px", display: "flex", gap: "8px" }}>
+                  <button type="button" onClick={() => setShowMapFilters((current) => !current)} aria-label="Filtros do mapa" style={{ width: "42px", height: "42px", border: "1px solid rgba(201,181,138,.55)", borderRadius: "50%", background: "rgba(8,10,14,.72)", backdropFilter: "blur(14px)", color: "#f4ead7", fontSize: "17px", cursor: "pointer" }}>☷</button>
+                  <button type="button" onClick={() => { if (userLocation.latitude === null || userLocation.longitude === null) { handleUseLocation(); return; } setMapCenterRequest([userLocation.latitude, userLocation.longitude]); setSelectedMapPoint({ latitude: userLocation.latitude, longitude: userLocation.longitude }); }} aria-label="Minha localização" style={{ width: "42px", height: "42px", border: "1px solid rgba(201,181,138,.55)", borderRadius: "50%", background: "rgba(8,10,14,.72)", backdropFilter: "blur(14px)", color: "#f4ead7", fontSize: "17px", cursor: "pointer" }}>◎</button>
                 </div>
                 {showMapFilters && (
-                  <div style={{ maxWidth: "760px", margin: "0 auto 14px", padding: "14px", border: "1px solid #292929", background: "#0b0b0b" }}>
+                  <div style={{ position: "absolute", zIndex: 1550, top: "max(66px, calc(env(safe-area-inset-top) + 58px))", right: "14px", width: "min(340px, calc(100% - 28px))", boxSizing: "border-box", padding: "14px", border: "1px solid rgba(201,181,138,.35)", borderRadius: "16px", background: "rgba(8,10,14,.94)", backdropFilter: "blur(18px)", boxShadow: "0 14px 40px rgba(0,0,0,.45)" }}>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px" }}>
                       <label style={{ color: "#f4ead7", fontSize: "8px", letterSpacing: "1.2px" }}>IDADE<select value={`${minAge}-${maxAge}`} onChange={(event) => { const [min, max] = event.target.value.split("-").map(Number); setMinAge(min); setMaxAge(max); }} style={{ width: "100%", marginTop: "6px", background: "#101010", color: "#e9dfcd", border: "1px solid #292929", padding: "10px", outline: "none" }}>
                         <option value="18-65">18 - 65+</option><option value="18-25">18 - 25</option><option value="26-35">26 - 35</option><option value="36-45">36 - 45</option><option value="46-55">46 - 55</option><option value="56-65">56 - 65+</option>
@@ -14257,9 +14318,9 @@ const filteredConversations = conversations
                   </div>
                 )}
 
-                <div style={{ position: "relative", width: "100%", height: "min(68vh, 620px)", minHeight: "430px", overflow: "hidden", border: "1px solid #292929", background: "#090909" }}>
-                <MapContainer center={currentCenter} zoom={12} scrollWheelZoom style={{ width: "100%", height: "100%", background: "#090909" }}>
-                  <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                <div style={{ position: "relative", width: "100%", height: "100dvh", minHeight: "100dvh", overflow: "hidden", border: "1px solid #292929", background: "#090909" }}>
+                <MapContainer center={currentCenter} zoom={12} scrollWheelZoom style={{ position: "absolute", inset: 0, width: "100%", height: "100dvh", background: "#080b10" }}>
+                  <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" className="moon-dark-map-tiles" />
                   <MapClickHandler onSelect={(point) => { setSelectedMapPoint(point); setMapCenterRequest([point.latitude, point.longitude]); }} />
                   <MapCenterController center={mapCenterRequest} zoom={14} />
 
@@ -14328,22 +14389,16 @@ const filteredConversations = conversations
                   </div>
                 )}
 
-                <div style={{ position: "absolute", zIndex: 1000, top: "16px", left: "16px", right: "16px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", pointerEvents: "none" }}>
-                  <span style={{ padding: "9px 11px", border: "1px solid #292929", background: "rgba(5,5,5,0.9)", color: "#f4ead7", fontSize: "8px", letterSpacing: "1.5px" }}>
-                    {selectedMapPoint ? "PONTO SELECIONADO" : "SELECIONE UM PONTO NO MAPA"}
-                  </span>
-                  <button type="button" onClick={() => {
-                    if (userLocation.latitude === null || userLocation.longitude === null) { handleUseLocation(); return; }
-                    setMapCenterRequest([userLocation.latitude, userLocation.longitude]);
-                  }} style={{ height: "34px", padding: "0 12px", border: "1px solid #c9b58a", background: "rgba(5,5,5,0.92)", color: "#c9b58a", fontSize: "8px", letterSpacing: "1.4px", cursor: "pointer", pointerEvents: "auto" }}>
-                    {locationLoading ? "LOCALIZANDO..." : "MINHA LOCALIZAÇÃO"}
-                  </button>
-                </div>
+                {!selectedMapPoint && (
+                  <div className="moon-map-toast" role="status" aria-live="polite">
+                    TOQUE NO MAPA PARA ESCOLHER UMA REGIÃO
+                  </div>
+                )}
 
                 {selectedMapPoint && (
-                  <div style={{ position: "absolute", zIndex: 1000, top: "64px", left: "16px", padding: "10px 12px", border: "1px solid #292929", background: "rgba(5,5,5,0.92)", color: "#c9b58a", fontSize: "8px", letterSpacing: "1.2px" }}>
-                    {selectedMapPoint.latitude.toFixed(5)}, {selectedMapPoint.longitude.toFixed(5)}
-                  </div>
+                  <button type="button" onClick={() => { setMapCenterRequest([selectedMapPoint.latitude, selectedMapPoint.longitude]); loadMapProfiles(selectedMapPoint.latitude, selectedMapPoint.longitude, mapRadius); setShowMapProfilesPanel(true); }} style={{ position: "absolute", zIndex: 1550, top: "max(68px, calc(env(safe-area-inset-top) + 58px))", left: "50%", transform: "translateX(-50%)", padding: "11px 18px", border: "1px solid rgba(201,181,138,.78)", borderRadius: "999px", background: "rgba(8,10,14,.88)", backdropFilter: "blur(16px)", color: "#f4ead7", fontSize: "9px", fontWeight: 700, letterSpacing: ".7px", whiteSpace: "nowrap", boxShadow: "0 8px 28px rgba(0,0,0,.35)", cursor: "pointer" }}>
+                    {mapProfilesLoading ? "PESQUISANDO..." : "⌕  PESQUISAR NESTA REGIÃO"}
+                  </button>
                 )}
 
                 <div style={{ position: "absolute", zIndex: 1000, left: "16px", bottom: "16px", padding: "13px 14px", border: "1px solid #292929", background: "rgba(5,5,5,0.94)", minWidth: "210px" }}>
@@ -14399,6 +14454,38 @@ const filteredConversations = conversations
       )}
 
       <style>{`
+        .moon-dark-map-tiles {
+          filter: invert(100%) hue-rotate(180deg) brightness(.76) contrast(.92) saturate(.72);
+        }
+        .moon-map-toast {
+          position: absolute;
+          z-index: 1600;
+          top: max(76px, calc(env(safe-area-inset-top) + 68px));
+          left: 50%;
+          transform: translateX(-50%);
+          width: max-content;
+          max-width: calc(100% - 36px);
+          box-sizing: border-box;
+          padding: 11px 16px;
+          border: 1px solid rgba(201,181,138,.48);
+          border-radius: 999px;
+          background: rgba(8,10,14,.88);
+          color: #f4ead7;
+          font-size: 9px;
+          font-weight: 600;
+          letter-spacing: 1px;
+          text-align: center;
+          box-shadow: 0 8px 26px rgba(0,0,0,.3);
+          backdrop-filter: blur(14px);
+          pointer-events: none;
+          opacity: 0;
+          animation: moonMapToast 4s ease forwards;
+        }
+        @keyframes moonMapToast {
+          0% { opacity: 0; transform: translate(-50%, -8px); }
+          12%, 76% { opacity: 1; transform: translate(-50%, 0); }
+          100% { opacity: 0; transform: translate(-50%, -5px); }
+        }
         @keyframes moonEventsFlash {
           0% { opacity: 0; }
           18% { opacity: 1; }
@@ -14580,11 +14667,7 @@ const filteredConversations = conversations
             </div>
 
             <div style={{ position: 'relative', flex: '1 0 auto', minHeight: '280px', margin: '0 12px', borderRadius: '25px', overflow: 'hidden', background: moonStoryFile ? '#000' : 'radial-gradient(ellipse at 50% 42%, rgba(201,181,138,.14), transparent 48%), linear-gradient(160deg,#17150f,#080808 55%,#12100c)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {moonStoryFile ? (moonStoryFile.type.startsWith('video/') ? <video ref={moonStoryVideoRef} src={moonStoryPreviewUrl} controls playsInline onLoadedMetadata={(event) => { const duration = Number(event.currentTarget.duration) || 15; setMoonStoryVideoDuration(duration); setMoonStoryTrimStart(0); setMoonStoryTrimEnd(Math.min(15, duration)); }} style={{ width: '100%', height: '100%', maxHeight: '58dvh', objectFit: 'contain', background: '#000' }} /> : <img src={moonStoryPreviewUrl} alt="Prévia do Story" style={{ width: '100%', height: '100%', maxHeight: '58dvh', objectFit: 'contain', background: '#000' }} />) : <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '30px 22px', gap: '12px' }}>
-                <div style={{ position: 'relative', width: '86px', height: '86px', display: 'grid', placeItems: 'center' }}><span style={{ fontSize: '76px', lineHeight: 1, color: '#d8bf83', filter: 'drop-shadow(0 0 24px rgba(201,181,138,.24))' }}>☾</span><span style={{ position: 'absolute', right: '1px', bottom: '5px', fontSize: '21px', color: '#f4ead7' }}>✦</span></div>
-                <div style={{ color: '#f4ead7', fontSize: '20px', fontWeight: 400, letterSpacing: '.2px' }}>Seu momento, do seu jeito.</div>
-                <div style={{ color: '#938b7d', fontSize: '11px', lineHeight: 1.7, maxWidth: '250px' }}>Abra a câmera para capturar agora ou escolha algo que já está na sua galeria.</div>
-              </div>}
+              {moonStoryFile ? (moonStoryFile.type.startsWith('video/') ? <video ref={moonStoryVideoRef} src={moonStoryPreviewUrl} controls playsInline onLoadedMetadata={(event) => { const duration = Number(event.currentTarget.duration) || 15; setMoonStoryVideoDuration(duration); setMoonStoryTrimStart(0); setMoonStoryTrimEnd(Math.min(15, duration)); }} style={{ width: '100%', height: '100%', maxHeight: '58dvh', objectFit: 'contain', background: '#000' }} /> : <img src={moonStoryPreviewUrl} alt="Prévia do Story" style={{ width: '100%', height: '100%', maxHeight: '58dvh', objectFit: 'contain', background: '#000' }} />) : moonStoryCameraStream ? <video ref={moonStoryCameraVideoRef} autoPlay muted playsInline style={{ width: '100%', height: '100%', minHeight: '280px', maxHeight: '68dvh', objectFit: 'cover', background: '#000' }} /> : moonStoryCameraError ? <div role="status" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '24px', textAlign: 'center', color: '#d8cdb8' }}><span style={{ fontSize: '12px', lineHeight: 1.6 }}>{moonStoryCameraError}</span><button type="button" onClick={startMoonStoryCamera} disabled={moonStoryCameraLoading} style={{ border: '1px solid rgba(214,189,128,.65)', borderRadius: '999px', padding: '10px 16px', background: 'rgba(201,181,138,.10)', color: '#e8d5a6', fontSize: '10px', letterSpacing: '.6px', cursor: moonStoryCameraLoading ? 'wait' : 'pointer' }}>{moonStoryCameraLoading ? 'ABRINDO…' : 'TENTAR NOVAMENTE'}</button></div> : <div aria-live="polite" style={{ width: '100%', height: '100%', minHeight: '280px', background: '#050505' }} /> }
               {moonStoryFile && moonStoryInteractionType !== 'none' ? <div
                 onPointerDown={(event) => { if (event.target.closest('button,input,textarea')) return; event.currentTarget.setPointerCapture?.(event.pointerId); setMoonStoryExperienceDragging(true); }}
                 onPointerMove={(event) => { if (!moonStoryExperienceDragging) return; const rect = event.currentTarget.parentElement.getBoundingClientRect(); setMoonStoryExperiencePosition({ x: Math.max(12, Math.min(88, ((event.clientX - rect.left) / rect.width) * 100)), y: Math.max(12, Math.min(88, ((event.clientY - rect.top) / rect.height) * 100)) }); }}
@@ -14598,10 +14681,9 @@ const filteredConversations = conversations
               {moonStoryFile ? <button type="button" aria-label="Trocar mídia" onClick={() => { if (moonStoryPreviewUrl) URL.revokeObjectURL(moonStoryPreviewUrl); setMoonStoryFile(null); setMoonStoryPreviewUrl(''); }} style={{ position: 'absolute', top: '12px', right: '12px', border: '1px solid rgba(255,255,255,.2)', borderRadius: '50%', width: '34px', height: '34px', background: 'rgba(0,0,0,.65)', color: '#fff', fontSize: '19px', cursor: 'pointer' }}>↺</button> : null}
             </div>
 
-            {!moonStoryFile ? <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '30px', padding: '20px 16px 24px' }}>
-              <label title="Abrir galeria" style={{ width: '48px', height: '48px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: '#191713', border: '1px solid #373024', color: '#d6bd80', fontSize: '21px', cursor: 'pointer' }}>▧<input type="file" accept="image/*,video/*" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; handleMoonStoryFile(file); }} style={{ display: 'none' }} /></label>
-              <label title="Abrir câmera" style={{ width: '72px', height: '72px', display: 'grid', placeItems: 'center', borderRadius: '50%', border: '2px solid #d6bd80', background: 'linear-gradient(145deg,#e9d6a2,#b99a5c)', boxShadow: '0 0 0 6px rgba(201,181,138,.09), 0 0 28px rgba(201,181,138,.12)', cursor: 'pointer' }}><span style={{ width: '54px', height: '54px', display: 'block', borderRadius: '50%', border: '2px solid #18150f', background: '#d8c28e' }} /><input type="file" accept="image/*,video/*" capture="environment" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; handleMoonStoryFile(file); }} style={{ display: 'none' }} /></label>
-              <div style={{ width: '48px', color: '#8f8779', fontSize: '10px', lineHeight: 1.5, textAlign: 'center' }}>Câmera<br />ou galeria</div>
+            {!moonStoryFile ? <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '34px', padding: '20px 16px 24px' }}>
+              <label title="Abrir galeria de fotos e vídeos" aria-label="Abrir galeria" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '5px', minWidth: '58px', color: '#e0c98f', cursor: 'pointer' }}><span style={{ width: '48px', height: '48px', display: 'grid', placeItems: 'center', borderRadius: '15px', background: '#191713', border: '1px solid rgba(214,189,128,.55)', boxShadow: '0 5px 18px rgba(0,0,0,.25)' }}><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="15" height="15" rx="2.2"/><path d="M7 5V3.8A1.8 1.8 0 0 1 8.8 2h11.4A1.8 1.8 0 0 1 22 3.8v11.4a1.8 1.8 0 0 1-1.8 1.8H18"/><circle cx="8" cy="10" r="1.2"/><path d="m4 17 4.5-4 3 2.5 2-1.7 4.5 3.7"/></svg></span><span style={{ color: '#b9ad97', fontSize: '9px', letterSpacing: '.4px' }}>Galeria</span><input type="file" accept="image/*,video/*" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; handleMoonStoryFile(file); }} style={{ display: 'none' }} /></label>
+              <button type="button" title="Capturar foto" aria-label="Capturar foto para o Story" onClick={captureMoonStoryPhoto} disabled={!moonStoryCameraStream} style={{ width: '76px', height: '76px', display: 'grid', placeItems: 'center', borderRadius: '50%', border: '2px solid #d6bd80', background: 'linear-gradient(145deg,#e9d6a2,#b99a5c)', boxShadow: '0 0 0 6px rgba(201,181,138,.09), 0 0 28px rgba(201,181,138,.12)', cursor: moonStoryCameraStream ? 'pointer' : 'not-allowed', opacity: moonStoryCameraStream ? 1 : .55 }}><span style={{ width: '58px', height: '58px', display: 'block', borderRadius: '50%', border: '2px solid #18150f', background: '#d8c28e' }} /></button>
             </div> : <div style={{ padding: '12px 18px 28px' }}>
               {moonStoryFile.type.startsWith('video/') ? <div style={{ padding: '13px 0 15px', borderBottom: '1px solid rgba(201,181,138,.12)', marginBottom: '14px' }}><div style={{ display: 'flex', justifyContent: 'space-between', color: '#d6bd80', fontSize: '11px', marginBottom: '9px' }}><span>AJUSTAR TRECHO</span><strong>{Math.max(1, Math.min(15, moonStoryTrimEnd - moonStoryTrimStart)).toFixed(0)}s / 15s</strong></div><label style={{ display: 'block', color: '#f4ead7', fontSize: '10px' }}>Início · {moonStoryTrimStart.toFixed(1)}s<input type="range" min="0" max={Math.max(0, moonStoryVideoDuration - 1)} step="0.1" value={moonStoryTrimStart} onChange={(event) => { const value = Number(event.target.value); setMoonStoryTrimStart(Math.min(value, Math.max(0, moonStoryTrimEnd - 1))); if (moonStoryVideoRef.current) moonStoryVideoRef.current.currentTime = value; }} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', margin: '8px 0 12px' }} /></label><label style={{ display: 'block', color: '#f4ead7', fontSize: '10px' }}>Fim · {moonStoryTrimEnd.toFixed(1)}s<input type="range" min={Math.min(moonStoryVideoDuration, moonStoryTrimStart + 1)} max={Math.max(1, moonStoryVideoDuration)} step="0.1" value={moonStoryTrimEnd} onChange={(event) => setMoonStoryTrimEnd(Math.min(Number(event.target.value), moonStoryTrimStart + 15, moonStoryVideoDuration))} style={{ display: 'block', width: '100%', accentColor: '#d6bd80', marginTop: '8px' }} /></label></div> : null}
 
@@ -14717,7 +14799,7 @@ const filteredConversations = conversations
                     <div style={{ display: "grid", gridTemplateColumns: "minmax(92px, 132px) 1fr", alignItems: "center", gap: "clamp(14px, 4vw, 30px)" }}>
                       <div style={{ width: "100%", aspectRatio: "1", padding: "3px", borderRadius: "50%", background: "linear-gradient(135deg, #f1d9a0, #8d7040 55%, #29231a)", boxSizing: "border-box" }}>
                         <div style={{ width: "100%", height: "100%", borderRadius: "50%", padding: "3px", background: "#080808", boxSizing: "border-box" }}>
-                          <button type="button" onClick={() => primaryPhoto?.publicUrl && setOwnProfileAvatarExpanded(true)} aria-label="Ampliar foto do perfil" style={{ display: "block", width: "100%", height: "100%", padding: 0, border: 0, borderRadius: "50%", overflow: "hidden", background: "#17140f", cursor: primaryPhoto?.publicUrl ? "zoom-in" : "default" }}>
+                          <button type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} aria-label="Editar foto e perfil" style={{ display: "block", width: "100%", height: "100%", padding: 0, border: 0, borderRadius: "50%", overflow: "hidden", background: "#17140f", cursor: "pointer" }}>
                             {primaryPhoto?.publicUrl
                               ? <img src={primaryPhoto.publicUrl} alt={displayName} style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} />
                               : <div style={{ width: "100%", height: "100%", display: "grid", placeItems: "center", background: "#17140f", color: "#c9b58a", fontSize: "24px", letterSpacing: "2px" }}>{displayName.slice(0, 1).toUpperCase()}</div>}
@@ -14754,17 +14836,25 @@ const filteredConversations = conversations
                       <button type="button" onClick={() => { setScreen("inside"); setMessage(""); }} style={{ height: "42px", border: "1px solid #353027", borderRadius: "10px", background: "#15130f", color: "#e7d7b4", fontSize: "11px", fontWeight: 600, cursor: "pointer" }}>Descobrir pessoas</button>
                     </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "20px", overflowX: "auto", padding: "23px 0 19px", borderBottom: "1px solid #25221c" }}>
-                      {photos.map((photo, index) => <div key={photo.id || photo.storage_path || index} style={{ flex: "0 0 68px", textAlign: "center" }}>
-                        <div style={{ width: "62px", height: "62px", padding: "2px", borderRadius: "50%", border: "1px solid #75603a", margin: "0 auto 7px", boxSizing: "border-box" }}>
-                          <img src={photo.publicUrl} alt="Foto do perfil" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%", display: "block" }} />
-                        </div>
-                        <span style={{ display: "block", color: "#f4ead7", fontSize: "9px" }}>{index === 0 ? "Principal" : `Foto ${index + 1}`}</span>
-                      </div>)}
-                      {photos.length < 3 && <button type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} style={{ flex: "0 0 68px", border: 0, background: "transparent", color: "#c9b58a", cursor: "pointer", textAlign: "center" }}>
-                        <span style={{ display: "grid", placeItems: "center", width: "62px", height: "62px", margin: "0 auto 7px", border: "1px dashed #5b4b30", borderRadius: "50%", fontSize: "24px" }}>＋</span>
-                        <span style={{ fontSize: "9px", color: "#f4ead7" }}>Adicionar</span>
-                      </button>}
+                    <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "clamp(8px, 3vw, 18px)", padding: "23px 0 19px", borderBottom: "1px solid #25221c" }}>
+                      <button type="button" onClick={() => { setProfileOnboarding(false); setProfileEditMode(true); setMessage(""); }} style={{ flex: "1 1 0", minWidth: 0, display: "grid", justifyItems: "center", gap: "7px", border: 0, padding: 0, background: "transparent", color: "#c9b58a", cursor: "pointer" }}>
+                        <span style={{ width: "62px", height: "62px", padding: "2px", display: "grid", placeItems: "center", border: "1px solid rgba(201,181,138,.78)", borderRadius: "50%", background: "rgba(201,181,138,.06)", boxSizing: "border-box", overflow: "hidden" }}>
+                          {primaryPhoto?.publicUrl ? <img src={primaryPhoto.publicUrl} alt={displayName} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : <span style={{ color: "#c9b58a", fontSize: "22px" }}>{displayName.slice(0, 1).toUpperCase()}</span>}
+                        </span>
+                        <span style={{ color: "#f4ead7", fontSize: "9px", whiteSpace: "nowrap" }}>Editar perfil</span>
+                      </button>
+                      <button type="button" onClick={() => { setScreen("myBoosts"); setMessage(""); }} style={{ flex: "1 1 0", minWidth: 0, display: "grid", justifyItems: "center", gap: "7px", border: 0, padding: 0, background: "transparent", color: "#c9b58a", cursor: "pointer" }}>
+                        <span style={{ width: "62px", height: "62px", display: "grid", placeItems: "center", border: "1px solid rgba(201,181,138,.78)", borderRadius: "50%", background: "rgba(201,181,138,.06)", fontSize: "30px", lineHeight: 1 }}>∞</span>
+                        <span style={{ color: "#f4ead7", fontSize: "9px", whiteSpace: "nowrap" }}>Meus Boosts</span>
+                      </button>
+                      <button type="button" onClick={startBoostCheckout} disabled={boostPurchaseLoading} style={{ flex: "1 1 0", minWidth: 0, display: "grid", justifyItems: "center", gap: "7px", border: 0, padding: 0, background: "transparent", color: "#c9b58a", cursor: boostPurchaseLoading ? "wait" : "pointer", opacity: boostPurchaseLoading ? .55 : 1 }}>
+                        <span style={{ width: "62px", height: "62px", display: "grid", placeItems: "center", border: "1px solid rgba(201,181,138,.78)", borderRadius: "50%", background: "rgba(201,181,138,.06)" }}><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 16c3.1-7.1 7.2-7.1 12 0s8.9 7.1 12 0" stroke="#c9b58a" strokeWidth="2" strokeLinecap="round"/><path d="M4 16c3.1 7.1 7.2 7.1 12 0" stroke="#c9b58a" strokeWidth="2" strokeLinecap="round" strokeDasharray="2 3"/><circle cx="23.5" cy="23.5" r="7" fill="#0b0b0b" stroke="#c9b58a" strokeWidth="1.4"/><path d="M25.5 20.8c-.5-.5-1.1-.7-2-.7-1 0-1.8.5-1.8 1.3 0 2 3.8.9 3.8 2.8 0 .8-.8 1.4-2 1.4-.9 0-1.7-.3-2.2-.9m2.2-5.1v5.9" stroke="#c9b58a" strokeWidth="1.1" strokeLinecap="round"/></svg></span>
+                        <span style={{ color: "#f4ead7", fontSize: "9px", whiteSpace: "nowrap" }}>{boostPurchaseLoading ? "Aguarde..." : "Comprar Boosts"}</span>
+                      </button>
+                      <button type="button" onClick={startProfileViewCheckout} disabled={profileViewPurchaseLoading} style={{ flex: "1 1 0", minWidth: 0, display: "grid", justifyItems: "center", gap: "7px", border: 0, padding: 0, background: "transparent", color: "#c9b58a", cursor: profileViewPurchaseLoading ? "wait" : "pointer", opacity: profileViewPurchaseLoading ? .55 : 1 }}>
+                        <span style={{ width: "62px", height: "62px", display: "grid", placeItems: "center", border: "1px solid rgba(201,181,138,.78)", borderRadius: "50%", background: "rgba(201,181,138,.06)" }}><svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 16s4.7-8 13-8 13 8 13 8-4.7 8-13 8S3 16 3 16Z" stroke="#c9b58a" strokeWidth="1.8"/><circle cx="16" cy="16" r="4" stroke="#c9b58a" strokeWidth="1.5"/><circle cx="24.5" cy="24.5" r="6.2" fill="#0b0b0b" stroke="#c9b58a" strokeWidth="1.3"/><path d="M26.2 22.5c-.4-.4-.9-.6-1.6-.6-.8 0-1.4.4-1.4 1 0 1.6 3.1.7 3.1 2.3 0 .7-.7 1.2-1.7 1.2-.7 0-1.4-.3-1.8-.7m1.8-4.1v4.8" stroke="#c9b58a" strokeWidth="1" strokeLinecap="round"/></svg></span>
+                        <span style={{ color: "#f4ead7", fontSize: "9px", whiteSpace: "nowrap" }}>{profileViewPurchaseLoading ? "Aguarde..." : "Comprar Viu Você"}</span>
+                      </button>
                     </div>
 
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", borderBottom: "1px solid #25221c" }}>
@@ -14852,51 +14942,23 @@ const filteredConversations = conversations
                       </section>
                     </div>}
 
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "8px", marginTop: "24px" }}>
-                      <button type="button" onClick={() => { setScreen("myBoosts"); setMessage(""); }} style={{ minHeight: "42px", border: "1px solid #29251f", borderRadius: "10px", background: "#0b0b0b", color: "#c9b58a", fontSize: "10px", letterSpacing: ".8px", cursor: "pointer" }}>MEUS BOOSTS</button>
-                      <button type="button" onClick={startBoostCheckout} disabled={boostPurchaseLoading} style={{ minHeight: "42px", border: "1px solid #c9b58a", borderRadius: "10px", background: "rgba(201,181,138,.08)", color: "#c9b58a", fontSize: "10px", letterSpacing: ".8px", cursor: boostPurchaseLoading ? "default" : "pointer", opacity: boostPurchaseLoading ? .6 : 1 }}>{boostPurchaseLoading ? "ABRINDO PAGAMENTO..." : "BOOST · R$ 10,00"}</button>
-                      <button type="button" onClick={() => { setLikesTab("quemviu"); setScreen("likes"); setMessage(""); }} style={{ minHeight: "42px", border: "1px solid #29251f", borderRadius: "10px", background: "#0b0b0b", color: "#c9b58a", fontSize: "10px", letterSpacing: ".8px", cursor: "pointer" }}>VIU VOCÊ · R$ 10,00</button>
-                      <button type="button" onClick={() => { setScreen("settings"); setMessage(""); }} style={{ minHeight: "42px", border: "1px solid #29251f", borderRadius: "10px", background: "#0b0b0b", color: "#c9b58a", fontSize: "10px", letterSpacing: ".8px", cursor: "pointer" }}>CONFIGURAÇÕES</button>
-                    </div>
+
                   </div>
                   </>
                 );
               })()}
 
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  gap: "10px",
-                  marginTop: "28px",
-                }}
-              >
-                <button
-                  className="back-button"
-                  onClick={() => { setScreen("inside"); setMessage(""); }}
-                >
-                  VOLTAR
-                </button>
-
-                <span
-                  style={{
-                    color: "#5f5a52",
-                    fontSize: "10px",
-                    userSelect: "none",
-                  }}
-                >
-                  ·
-                </span>
-
+              <div style={{ display: "flex", justifyContent: "center", alignItems: "center", marginTop: "28px", paddingBottom: "12px" }}>
                 <button
                   type="button"
                   onClick={handleLogout}
                   style={{
-                    height: "36px",
-                    padding: "0 14px",
-                    border: "1px solid #292929",
-                    background: "transparent",
+                    height: "38px",
+                    minWidth: "120px",
+                    padding: "0 20px",
+                    border: "1px solid #c9b58a",
+                    borderRadius: "999px",
+                    background: "rgba(201,181,138,.06)",
                     color: "#c9b58a",
                     fontSize: "9px",
                     letterSpacing: "1.4px",
@@ -18260,9 +18322,9 @@ const filteredConversations = conversations
           </div>
 
           {/* ABAS PRINCIPAIS DO DISCOVERY */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", maxWidth: "300px", margin: "0 auto 14px", padding: "3px", border: "1px solid rgba(201,181,138,.55)", borderRadius: "999px", background: "rgba(201,181,138,.035)", boxShadow: "0 0 18px rgba(201,181,138,.06)" }}>
-            {[{ id: "perto", label: "Descobrir", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.7"/><path d="m16 16 4.2 4.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg> }, { id: "feed", label: "Feed", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3" stroke="currentColor" strokeWidth="1.6"/><path d="M7.5 8h9M7.5 12h9M7.5 16h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg> }].map((item) => (
-              <button key={item.id} type="button" aria-label={item.label} onClick={() => { if (item.id === "perto" && discoveryTab === "perto") { refreshDiscoveryFromTab(); } else { setDiscoveryTab(item.id); } }} style={{ minWidth: "116px", height: "39px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", border: "1px solid rgba(201,181,138,.62)", borderRadius: "999px", padding: "0 15px", background: discoveryTab === item.id ? "rgba(201,181,138,.16)" : "transparent", color: "#fff", cursor: "pointer", transition: "all .2s ease", boxShadow: discoveryTab === item.id ? "inset 0 0 12px rgba(201,181,138,.08)" : "none" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", width: "min(390px, calc(100% - 24px))", maxWidth: "390px", margin: "0 auto 14px", padding: "3px", border: "1px solid rgba(201,181,138,.55)", borderRadius: "999px", background: "rgba(201,181,138,.035)", boxShadow: "0 0 18px rgba(201,181,138,.06)" }}>
+            {[{ id: "perto", label: "Descobrir", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" strokeWidth="1.7"/><path d="m16 16 4.2 4.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></svg> }, { id: "feed", label: "Feed", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3" stroke="currentColor" strokeWidth="1.6"/><path d="M7.5 8h9M7.5 12h9M7.5 16h5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg> }, { id: "mapa", label: "Mapa", icon: <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2V6Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M9 4v14m6-12v14" stroke="currentColor" strokeWidth="1.5"/></svg> }].map((item) => (
+              <button key={item.id} type="button" aria-label={item.label} onClick={() => { if (item.id === "mapa") { setScreen("map"); setSelectedMapPoint(null); setMapCenterRequest(null); setMessage(""); } else if (item.id === "perto" && discoveryTab === "perto") { refreshDiscoveryFromTab(); } else { setDiscoveryTab(item.id); } }} style={{ minWidth: "0", flex: "1 1 0", height: "39px", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", border: "1px solid rgba(201,181,138,.62)", borderRadius: "999px", padding: "0 15px", background: discoveryTab === item.id ? "rgba(201,181,138,.16)" : "transparent", color: "#fff", cursor: "pointer", transition: "all .2s ease", boxShadow: discoveryTab === item.id ? "inset 0 0 12px rgba(201,181,138,.08)" : "none" }}>
                 {item.icon}<span style={{ fontSize: "11px", fontWeight: discoveryTab === item.id ? 650 : 500, letterSpacing: ".2px" }}>{item.label}</span>
               </button>
             ))}
@@ -18275,7 +18337,7 @@ const filteredConversations = conversations
                 <div style={{ color: '#f4ead7', fontSize: '11px', fontWeight: 700, letterSpacing: '2.1px' }}>CONEXÕES <span style={{ color: '#c9b58a' }}>MOON</span></div>
                 <div style={{ color: '#a9a297', fontSize: '10px', marginTop: '5px' }}>Momentos compartilhados por 24 horas</div>
               </div>
-              <button type="button" onClick={() => { resetMoonStoryComposer(); loadMoonStoryConnections(); setMoonStoryComposerOpen(true); }} style={{ border: '1px solid rgba(201,181,138,.5)', borderRadius: '999px', padding: '9px 12px', color: '#c9b58a', background: 'rgba(201,181,138,.07)', fontSize: '9px', letterSpacing: '1px', cursor: 'pointer' }}>＋ SEU STORY</button>
+              <button type="button" onClick={() => { openMoonStoryComposer(); }} style={{ border: '1px solid rgba(201,181,138,.5)', borderRadius: '999px', padding: '9px 12px', color: '#c9b58a', background: 'rgba(201,181,138,.07)', fontSize: '9px', letterSpacing: '1px', cursor: 'pointer' }}>＋ SEU STORY</button>
             </div>
             <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', padding: '2px 2px 7px', scrollbarWidth: 'thin' }}>
               {(() => {
@@ -18295,11 +18357,11 @@ const filteredConversations = conversations
                 };
                 return <>
                   <div style={{ flex: '0 0 68px', width: '68px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
-                    <span role="button" tabIndex={0} aria-label={ownGroup ? 'Ver seus Stories' : 'Criar Story'} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); ownGroup ? openGroup(ownGroup) : (resetMoonStoryComposer(), loadMoonStoryConnections(), setMoonStoryComposerOpen(true)); } }} onClick={() => ownGroup ? openGroup(ownGroup) : (resetMoonStoryComposer(), loadMoonStoryConnections(), setMoonStoryComposerOpen(true))} style={{ display: 'block', flex: '0 0 auto', width: '60px', height: '60px', border: 0, padding: 0, background: 'transparent', cursor: 'pointer' }}>
+                    <span role="button" tabIndex={0} aria-label={ownGroup ? 'Ver seus Stories' : 'Criar Story'} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); ownGroup ? openGroup(ownGroup) : openMoonStoryComposer(); } }} onClick={() => ownGroup ? openGroup(ownGroup) : openMoonStoryComposer()} style={{ display: 'block', flex: '0 0 auto', width: '60px', height: '60px', border: 0, padding: 0, background: 'transparent', cursor: 'pointer' }}>
                       <span style={{ position: 'relative', width: '60px', height: '60px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: 'radial-gradient(circle at 35% 28%, #29251e 0%, #11100e 54%, #080808 100%)', boxShadow: 'inset 0 0 14px rgba(201,181,138,.06)' }}>
                         <span style={{ display: 'grid', placeItems: 'center', width: '54px', height: '54px', borderRadius: '50%', background: '#111', overflow: 'hidden', border: ownGroup && ownGroup.stories.every((story) => moonStorySeenIds.includes(story.id)) ? '2px solid #514a3b' : '2px solid rgba(201,181,138,.65)' }}>{ownGroup?.authorPhoto ? <img src={ownGroup.authorPhoto} alt="" {...protectedMediaProps} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : <span style={{ color: '#c9b58a', fontSize: '19px' }}>{(ownGroup?.author?.name || 'M').slice(0, 1).toUpperCase()}</span>}</span>
                         {!ownGroup ? <svg aria-hidden="true" viewBox="0 0 58 58" width="58" height="58" style={{ position: 'absolute', inset: 0, overflow: 'visible' }}><defs><filter id="moonStoryCrescentGlowOwn" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter><mask id="moonStoryCrescentMaskOwn"><rect width="58" height="58" fill="black"/><circle cx="29" cy="29" r="17" fill="white"/><circle cx="37" cy="23" r="15" fill="black"/></mask></defs><circle cx="29" cy="29" r="17" fill="#E8D4A4" mask="url(#moonStoryCrescentMaskOwn)" filter="url(#moonStoryCrescentGlowOwn)"/></svg> : null}
-                        <button type="button" aria-label="Adicionar Story" onClick={(event) => { event.stopPropagation(); resetMoonStoryComposer(); loadMoonStoryConnections(); setMoonStoryComposerOpen(true); }} style={{ position: 'absolute', right: '-2px', bottom: '-2px', width: '20px', height: '20px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: '#d6bd80', color: '#100f0c', fontSize: '15px', lineHeight: 1, border: '2px solid #080808', boxShadow: '0 0 10px rgba(232,212,164,.3)', cursor: 'pointer' }}>＋</button>
+                        <button type="button" aria-label="Adicionar Story" onClick={(event) => { event.stopPropagation(); openMoonStoryComposer(); }} style={{ position: 'absolute', right: '-2px', bottom: '-2px', width: '20px', height: '20px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: '#d6bd80', color: '#100f0c', fontSize: '15px', lineHeight: 1, border: '2px solid #080808', boxShadow: '0 0 10px rgba(232,212,164,.3)', cursor: 'pointer' }}>＋</button>
                       </span>
                     </span>
                     <span style={{ display: 'block', maxWidth: '68px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '10px', color: '#bcb5a8' }}>Seu Story</span>
@@ -19302,161 +19364,135 @@ const filteredConversations = conversations
             </div>
           )}
 
-          {!selectedProfile && (
+          {!selectedProfile && screen !== "map" && (
             <>
 
-                        {/* NAVEGAÇÃO INFERIOR */}
+                        {/* NAVEGAÇÃO INFERIOR · ESTILO FLUTUANTE MOON */}
                         <div
                           style={{
                             position: "fixed",
                             left: "50%",
-                            bottom: "10px",
+                            bottom: "max(12px, env(safe-area-inset-bottom))",
                             transform: "translateX(-50%)",
-                            width: "min(760px, calc(100vw - 16px))",
+                            width: "min(440px, calc(100vw - 28px))",
+                            height: "76px",
                             zIndex: 2000,
-                            padding: "8px 7px",
-                            background: "rgba(7,7,7,0.97)",
-                            border: "1px solid rgba(201,181,138,0.72)",
-                            borderRadius: "22px",
-                            backdropFilter: "blur(22px)",
-                            boxShadow: "0 18px 55px rgba(0,0,0,0.78), 0 0 24px rgba(255,255,255,.035)",
+                            padding: "0 12px",
+                            boxSizing: "border-box",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            border: "1px solid rgba(201,181,138,.34)",
+                            borderRadius: "28px",
+                            background: "rgba(8,8,8,.94)",
+                            backdropFilter: "blur(24px)",
+                            WebkitBackdropFilter: "blur(24px)",
+                            boxShadow: "0 14px 42px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.035)",
                           }}
                         >
-                          <div
+                          {[
+                            ["profile", "Perfil"],
+                            ["conversations", "Conversas"],
+                            ["likes", "Curtidas"],
+                            ["events", "Eventos"],
+                          ].map(([target, label], index) => {
+                            const active =
+                              (target === "profile" && screen === "profile") ||
+                              (target === "conversations" && screen === "conversations") ||
+                              (target === "likes" && screen === "likes") ||
+                              (target === "events" && screen === "events");
+                            const badgeCount = target === "likes" ? notificationCount.like : target === "conversations" ? notificationCount.message : 0;
+                            return (
+                              <button
+                                key={target}
+                                type="button"
+                                title={label}
+                                aria-label={label}
+                                aria-current={active ? "page" : undefined}
+                                onClick={() => {
+                                  setMessage("");
+                                  if (target === "profile") {
+                                    setSelectedProfile(null);
+                                    setProfileEditMode(false);
+                                    setScreen("profile");
+                                  } else if (target === "likes") {
+                                    handleOpenLikes();
+                                  } else if (target === "events") {
+                                    setSelectedProfile(null);
+                                    setEventsIntroActive(true);
+                                    setScreen("events");
+                                    loadPublicEvents();
+                                  } else {
+                                    handleOpenConversations();
+                                  }
+                                }}
+                                style={{
+                                  position: "absolute",
+                                  left: target === "profile" ? "10%" : target === "conversations" ? "30%" : target === "likes" ? "70%" : "90%",
+                                  top: "50%",
+                                  transform: "translate(-50%, -50%)",
+                                  width: "54px",
+                                  height: "58px",
+                                  flex: "0 0 54px",
+                                  display: "grid",
+                                  placeItems: "center",
+                                  border: 0,
+                                  borderRadius: "18px",
+                                  background: active ? "rgba(201,181,138,.10)" : "transparent",
+                                  color: active ? "#e5d2aa" : "#a99b7d",
+                                  cursor: "pointer",
+                                  transition: "all .22s ease",
+                                }}
+                              >
+                                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ filter: active ? "drop-shadow(0 0 7px rgba(201,181,138,.38))" : "none" }}>
+                                  {target === "profile" ? <><circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.7"/><path d="M4.8 20c.7-3.5 3.2-5.3 7.2-5.3s6.5 1.8 7.2 5.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></> : target === "conversations" ? <><path d="M4 5.5h16v11H9l-5 3v-14Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M8 10h8m-8 3h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></> : target === "likes" ? <path d="M20.5 8.8c0 4.3-8.5 10-8.5 10s-8.5-5.7-8.5-10A4.5 4.5 0 0 1 12 6.2a4.5 4.5 0 0 1 8.5 2.6Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/> : <><rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.7"/><path d="M7.5 3.5v3m9-3v3M3.5 9h17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></>}
+                                </svg>
+                                {badgeCount > 0 && (
+                                  <span style={{ position: "absolute", top: "7px", right: "8px", minWidth: "16px", height: "16px", padding: "0 4px", boxSizing: "border-box", borderRadius: "999px", display: "grid", placeItems: "center", background: "#c9b58a", color: "#090909", fontSize: "8px", fontWeight: 800 }}>
+                                    {badgeCount > 99 ? "99+" : badgeCount}
+                                  </span>
+                                )}
+                                {active && <span style={{ position: "absolute", bottom: "3px", width: "4px", height: "4px", borderRadius: "50%", background: "#e5d2aa", boxShadow: "0 0 8px rgba(201,181,138,.8)" }} />}
+                              </button>
+                            );
+                          })}
+
+                          <button
+                            type="button"
+                            title="Discovery"
+                            aria-label="Discovery"
+                            aria-current={screen === "inside" && !selectedProfile ? "page" : undefined}
+                            onClick={() => {
+                              setSelectedProfile(null);
+                              setMessage("");
+                              setScreen("inside");
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                              window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+                              refreshDiscoveryFromTab();
+                            }}
                             style={{
+                              position: "absolute",
+                              left: "50%",
+                              top: "-23px",
+                              transform: "translateX(-50%)",
+                              width: "68px",
+                              height: "68px",
                               display: "grid",
-                              gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
-                              gap: "5px",
+                              placeItems: "center",
+                              borderRadius: "50%",
+                              border: "1px solid rgba(201,181,138,.82)",
+                              background: screen === "inside" && !selectedProfile ? "linear-gradient(145deg,#e1cca0,#b99c67)" : "linear-gradient(145deg,#29251e,#11100e)",
+                              color: screen === "inside" && !selectedProfile ? "#090909" : "#d8c39a",
+                              boxShadow: "0 8px 24px rgba(0,0,0,.55), 0 0 0 7px rgba(8,8,8,.92)",
+                              cursor: "pointer",
+                              transition: "all .22s ease",
                             }}
                           >
-                            {[
-                              ["DISCOVERY", "inside"],
-                              ["PERFIL", "profile"],
-                              ["MAPA", "map"],
-                              ["CURTIDAS", "likes"],
-                              ["CONVERSAS", "conversations"],
-                              ["EVENTOS", "events"],
-                            ].map(([label, target]) => {
-                              const active =
-                                (target === "inside" && screen === "inside" && !selectedProfile) ||
-                                (target === "profile" && screen === "profile") ||
-                                (target === "map" && screen === "map") ||
-                                (target === "likes" && screen === "likes") ||
-                                (target === "conversations" && screen === "conversations") ||
-                                (target === "events" && screen === "events");
-
-                              return (
-                                <button
-                                  key={target}
-                                  type="button"
-                                  onClick={() => {
-                                    setMessage("");
-                                    if (target === "inside") {
-                                      setSelectedProfile(null);
-                                      setScreen("inside");
-                                      window.scrollTo({ top: 0, behavior: "smooth" });
-                                      window.requestAnimationFrame(() => { window.scrollTo({ top: 0, behavior: "smooth" }); });
-                                      refreshDiscoveryFromTab();
-                                    } else if (target === "profile") {
-                                      setSelectedProfile(null);
-                                      setProfileEditMode(false);
-                                      setScreen("profile");
-                                    } else if (target === "map") {
-                                      setSelectedProfile(null);
-                                      setScreen("map");
-                                    } else if (target === "likes") {
-                                      handleOpenLikes();
-                                    } else if (target === "events") {
-                                      setSelectedProfile(null);
-                                      setEventsIntroActive(true);
-                                      setScreen("events");
-                                      loadPublicEvents();
-                                    } else {
-                                      handleOpenConversations();
-                                    }
-                                  }}
-                                  style={{
-                                    position: "relative",
-                                    width: "100%",
-                                    minWidth: 0,
-                                    height: "58px",
-                                    border: "1px solid rgba(201,181,138,0.58)",
-                                    borderRadius: "16px",
-                                    background: active
-                                      ? (target === "inside" ? "linear-gradient(180deg, rgba(255,255,255,.17), rgba(255,255,255,.07))" : "rgba(255,255,255,.075)")
-                                      : "transparent",
-                                    color: "#ffffff",
-                                    fontSize: "8px",
-                                    fontWeight: active ? 800 : 650,
-                                    letterSpacing: "0.85px",
-                                    cursor: "pointer",
-                                    transition: "all 0.28s ease",
-                                    boxShadow: active
-                                      ? "0 0 22px rgba(201,181,138,0.08)"
-                                      : "none",
-                                  }}
-                                >
-                                  <span style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "5px", color: "#ffffff" }}>
-                                    <svg width={target === "inside" ? "23" : "20"} height={target === "inside" ? "23" : "20"} viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ filter: active ? "drop-shadow(0 0 7px rgba(255,255,255,.22))" : "none" }}>
-                                      {target === "profile" ? <><circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.7"/><path d="M4.8 20c.7-3.5 3.2-5.3 7.2-5.3s6.5 1.8 7.2 5.3" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></> : target === "map" ? <><path d="m3.5 6 5.7-2.5 5.6 2.5L20.5 3.5v14.5l-5.7 2.5-5.6-2.5-5.7 2.5V6Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M9.2 3.8v14.1m5.6-11.9v14" stroke="currentColor" strokeWidth="1.5"/></> : target === "inside" ? <><circle cx="10.5" cy="10.5" r="6.7" stroke="currentColor" strokeWidth="1.8"/><path d="m15.5 15.5 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></> : target === "likes" ? <path d="M20.5 8.8c0 4.3-8.5 10-8.5 10s-8.5-5.7-8.5-10A4.5 4.5 0 0 1 12 6.2a4.5 4.5 0 0 1 8.5 2.6Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/> : target === "conversations" ? <><path d="M4 5.5h16v11H9l-5 3v-14Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"/><path d="M8 10h8m-8 3h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></> : <><rect x="3.5" y="5" width="17" height="15" rx="2" stroke="currentColor" strokeWidth="1.7"/><path d="M7.5 3.5v3m9-3v3M3.5 9h17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/></>}
-                                    </svg>
-                                    <span>{label}</span>
-                                  </span>
-                                  {target === "likes" && notificationCount.like > 0 && (
-                                    <span style={{
-                                      marginLeft: "5px",
-                                      minWidth: "16px",
-                                      height: "16px",
-                                      padding: "0 4px",
-                                      borderRadius: "999px",
-                                      background: "#c9b58a",
-                                      color: "#111",
-                                      fontSize: "8px",
-                                      fontWeight: 700,
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                    }}>
-                                      {notificationCount.like > 99 ? "99+" : notificationCount.like}
-                                    </span>
-                                  )}
-                                  {target === "conversations" && notificationCount.message > 0 && (
-                                    <span style={{
-                                      marginLeft: "5px",
-                                      minWidth: "16px",
-                                      height: "16px",
-                                      padding: "0 4px",
-                                      borderRadius: "999px",
-                                      background: "#c9b58a",
-                                      color: "#111",
-                                      fontSize: "8px",
-                                      fontWeight: 700,
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      justifyContent: "center",
-                                    }}>
-                                      {notificationCount.message > 99 ? "99+" : notificationCount.message}
-                                    </span>
-                                  )}
-                                  {active && (
-                                    <span
-                                      style={{
-                                        position: "absolute",
-                                        left: "50%",
-                                        bottom: "4px",
-                                        width: "18px",
-                                        height: "2px",
-                                        borderRadius: "999px",
-                                        transform: "translateX(-50%)",
-                                        background: "#ffffff",
-                                        boxShadow: "0 0 10px rgba(255,255,255,0.5)",
-                                      }}
-                                    />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
+                            <svg width="27" height="27" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <circle cx="10.5" cy="10.5" r="6.7" stroke="currentColor" strokeWidth="1.8" />
+                              <path d="m15.5 15.5 4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                            </svg>
+                          </button>
                         </div>
             </>
           )}
