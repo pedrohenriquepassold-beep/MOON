@@ -50,7 +50,7 @@ import "./App.css";
 
 
 function App() {
-  const [screen, setScreen] = useState("ageGate");
+  const [screen, setScreen] = useState("landing");
   const [signupAccountType, setSignupAccountType] = useState("personal");
   const [organizerProfile, setOrganizerProfile] = useState(null);
   const [organizerSetupForm, setOrganizerSetupForm] = useState({ display_name: "", organization_type: "promoter", description: "", city: "" });
@@ -9915,7 +9915,7 @@ function App() {
 
       setDeleteAccountOpen(false);
       setDeleteAccountFeedback("");
-      setScreen("ageGate");
+      setScreen("landing");
       setAgeVerified(false);
       setMessage("");
       setPhotos([]);
@@ -10007,7 +10007,7 @@ function App() {
   async function handleLogout() {
     await supabase.auth.signOut();
 
-    setScreen("ageGate");
+    setScreen("landing");
     setAgeVerified(false);
     setMessage("");
     setPhotos([]);
@@ -10151,7 +10151,7 @@ const filteredConversations = conversations
         await checkAdminStatus();
         await loadProfile(data.session.user.id);
       } else {
-        setScreen("ageGate");
+        setScreen("landing");
       }
 
       setCheckingSession(false);
@@ -10699,25 +10699,20 @@ const filteredConversations = conversations
 
       {/* CONFIRMAÇÃO 18+ */}
 
-      {screen === "ageGate" && (
+      {screen === "landing" && (
         <section
           className="home-screen"
           style={{ minHeight: "100vh", overflowY: "auto", boxSizing: "border-box", paddingBottom: "80px" }}
         >
-          <div className="moon-logo">MOON</div>
-          <p className="moon-tagline">FIND YOUR NIGHT.</p>
-
-          <div style={{ maxWidth: "430px", margin: "35px auto 0", padding: "0 20px", textAlign: "center" }}>
-            <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "2px", marginBottom: "12px" }}>VOCÊ TEM 18 ANOS OU MAIS?</p>
-            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", marginBottom: "22px" }}>A MOON é destinada exclusivamente a maiores de 18 anos. Confirme sua idade para continuar.</p>
-            <div className="home-buttons">
-              <button type="button" onClick={() => { setAgeVerified(true); setScreen("home"); setMessage(""); }}>SIM, TENHO 18+</button>
-              <button type="button" onClick={() => setMessage("Você precisa ter 18 anos ou mais para entrar na MOON.")}>NÃO TENHO 18</button>
-            </div>
-            {message && <p className="form-subtitle" style={{ marginTop: "16px" }}>{message}</p>}
+          <div style={{ width: "min(920px, calc(100% - 32px))", margin: "0 auto", paddingTop: "42px", textAlign: "center" }}>
+            <div className="moon-logo">MOON</div>
+            <p className="moon-tagline">FIND YOUR NIGHT.</p>
+            <h1 style={{ color: "#f4ead7", fontSize: "clamp(22px, 4vw, 34px)", fontWeight: 400, letterSpacing: "2px", lineHeight: 1.35, margin: "30px auto 12px" }}>UMA CONVERSA. UM OLHAR. UMA NOVA HISTÓRIA.</h1>
+            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, maxWidth: "520px", margin: "0 auto 24px" }}>Conexões reais começam com uma simples conversa.</p>
+            <button type="button" onClick={() => { setMessage(""); setScreen("ageGate"); }} style={{ minWidth: "190px", padding: "15px 28px", border: "1px solid #c9b58a", background: "#c9b58a", color: "#090909", fontSize: "10px", fontWeight: 600, letterSpacing: "2px", cursor: "pointer" }}>CONTINUAR</button>
           </div>
 
-          <div style={{ width: "min(920px, calc(100% - 32px))", margin: "75px auto 0", textAlign: "left" }}>
+          <div style={{ width: "min(920px, calc(100% - 32px))", margin: "65px auto 0", textAlign: "left" }}>
             <section style={{ padding: "42px 0 20px", borderTop: "1px solid rgba(201,181,138,0.16)" }}>
               <div style={{ textAlign: "center", maxWidth: "760px", margin: "0 auto" }}>
                 <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "15px" }}>SOBRE A MOON</div>
@@ -10821,6 +10816,25 @@ const filteredConversations = conversations
               MOON · FIND YOUR NIGHT.<br />
               Plataforma 18+ de relacionamento e conexões.
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* CONFIRMAÇÃO DE IDADE */}
+
+      {screen === "ageGate" && (
+        <section className="home-screen" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", padding: "40px 20px" }}>
+          <div className="moon-logo">MOON</div>
+          <p className="moon-tagline">FIND YOUR NIGHT.</p>
+          <div style={{ maxWidth: "430px", width: "100%", margin: "35px auto 0", textAlign: "center" }}>
+            <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "2px", marginBottom: "12px" }}>VOCÊ TEM 18 ANOS OU MAIS?</p>
+            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", marginBottom: "22px" }}>A MOON é destinada exclusivamente a maiores de 18 anos. Confirme sua idade para continuar.</p>
+            <div className="home-buttons">
+              <button type="button" onClick={() => { setAgeVerified(true); setScreen("home"); setMessage(""); }}>SIM, TENHO 18+</button>
+              <button type="button" onClick={() => setMessage("Você precisa ter 18 anos ou mais para entrar na MOON.")}>NÃO TENHO 18</button>
+            </div>
+            {message && <p className="form-subtitle" style={{ marginTop: "16px" }}>{message}</p>}
+            <button type="button" onClick={() => { setMessage(""); setScreen("landing"); }} style={{ marginTop: "24px", padding: "8px 12px", border: "0", background: "transparent", color: "#777", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>VOLTAR</button>
           </div>
         </section>
       )}
@@ -11056,7 +11070,7 @@ const filteredConversations = conversations
             <div style={{ margin: "18px auto 0", textAlign: "center" }}>
               <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ padding: "10px 14px", border: "1px solid rgba(201,181,138,.35)", borderRadius: "12px", background: "rgba(201,181,138,.06)", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.2px", cursor: "pointer" }}>＋ ADICIONAR MOON À TELA INICIAL</button>
             </div>
-            <button type="button" onClick={() => { setMessage(""); setScreen("ageGate"); }} style={{ marginTop: "28px", padding: "8px 12px", border: "0", background: "transparent", color: "#777", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>VOLTAR À APRESENTAÇÃO</button>
+            <button type="button" onClick={() => { setMessage(""); setScreen("landing"); }} style={{ marginTop: "28px", padding: "8px 12px", border: "0", background: "transparent", color: "#777", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>VOLTAR À APRESENTAÇÃO</button>
           </div>
         </section>
       )}
