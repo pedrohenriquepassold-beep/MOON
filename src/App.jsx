@@ -50,7 +50,7 @@ import "./App.css";
 
 
 function App() {
-  const [screen, setScreen] = useState("home");
+  const [screen, setScreen] = useState("ageGate");
   const [signupAccountType, setSignupAccountType] = useState("personal");
   const [organizerProfile, setOrganizerProfile] = useState(null);
   const [organizerSetupForm, setOrganizerSetupForm] = useState({ display_name: "", organization_type: "promoter", description: "", city: "" });
@@ -10700,17 +10700,127 @@ const filteredConversations = conversations
       {/* CONFIRMAÇÃO 18+ */}
 
       {screen === "ageGate" && (
-        <section className="home-screen">
+        <section
+          className="home-screen"
+          style={{ minHeight: "100vh", overflowY: "auto", boxSizing: "border-box", paddingBottom: "80px" }}
+        >
           <div className="moon-logo">MOON</div>
           <p className="moon-tagline">FIND YOUR NIGHT.</p>
-          <div style={{ maxWidth: "430px", margin: "45px auto 0", textAlign: "center" }}>
+
+          <div style={{ maxWidth: "430px", margin: "35px auto 0", padding: "0 20px", textAlign: "center" }}>
             <p style={{ color: "#f4ead7", fontSize: "18px", letterSpacing: "2px", marginBottom: "12px" }}>VOCÊ TEM 18 ANOS OU MAIS?</p>
-            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", marginBottom: "28px" }}>A MOON é destinada exclusivamente a maiores de 18 anos.</p>
+            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: "1.7", marginBottom: "22px" }}>A MOON é destinada exclusivamente a maiores de 18 anos. Confirme sua idade para continuar.</p>
             <div className="home-buttons">
               <button type="button" onClick={() => { setAgeVerified(true); setScreen("home"); setMessage(""); }}>SIM, TENHO 18+</button>
               <button type="button" onClick={() => setMessage("Você precisa ter 18 anos ou mais para entrar na MOON.")}>NÃO TENHO 18</button>
             </div>
-            {message && <p className="form-subtitle" style={{ marginTop: "20px" }}>{message}</p>}
+            {message && <p className="form-subtitle" style={{ marginTop: "16px" }}>{message}</p>}
+          </div>
+
+          <div style={{ width: "min(920px, calc(100% - 32px))", margin: "75px auto 0", textAlign: "left" }}>
+            <section style={{ padding: "42px 0 20px", borderTop: "1px solid rgba(201,181,138,0.16)" }}>
+              <div style={{ textAlign: "center", maxWidth: "760px", margin: "0 auto" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "15px" }}>SOBRE A MOON</div>
+                <h2 style={{ color: "#f4ead7", fontSize: "clamp(24px, 4vw, 34px)", fontWeight: 400, letterSpacing: "1.5px", lineHeight: 1.25, margin: "0 0 18px" }}>Uma nova forma de se conectar.</h2>
+                <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: 1.9, margin: 0 }}>A MOON é uma plataforma de relacionamento e conexões criada para aproximar pessoas. Um espaço para conhecer novos perfis, descobrir interesses em comum, iniciar conversas e explorar novas possibilidades.</p>
+                <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: 1.9, margin: "14px 0 0" }}>A plataforma nasceu em Florianópolis e foi pensada para pessoas gays, bissexuais, trans e queer que desejam conhecer novas pessoas com mais liberdade, controle e segurança.</p>
+              </div>
+            </section>
+
+            <section style={{ padding: "55px 0 20px" }}>
+              <div style={{ textAlign: "center", marginBottom: "28px" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>COMO FUNCIONA</div>
+                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.5px", margin: 0 }}>Conheça. Conecte. Converse.</h2>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "12px" }}>
+                {[
+                  ["01", "CRIE SEU PERFIL", "Adicione suas fotos, informações e conte um pouco sobre você."],
+                  ["02", "DESCUBRA PESSOAS", "Explore perfis, use filtros e descubra pessoas próximas."],
+                  ["03", "CONECTE-SE", "Curta perfis, encontre interesses em comum e crie novas conexões."],
+                  ["04", "CONVERSE", "Comece uma conversa e continue a conexão em tempo real."],
+                ].map(([number, title, text]) => (
+                  <article key={number} style={{ minHeight: "170px", boxSizing: "border-box", padding: "24px", border: "1px solid rgba(201,181,138,0.16)", background: "rgba(255,255,255,0.018)" }}>
+                    <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px", marginBottom: "20px" }}>{number}</div>
+                    <h3 style={{ color: "#f4ead7", fontSize: "11px", fontWeight: 500, letterSpacing: "1.5px", margin: "0 0 12px" }}>{title}</h3>
+                    <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{text}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+
+            <section style={{ padding: "55px 0 20px" }}>
+              <div style={{ textAlign: "center", marginBottom: "28px" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>RECURSOS</div>
+                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.5px", margin: 0 }}>Feito para você explorar.</h2>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" }}>
+                {[
+                  "Filtros ilimitados", "Status ativo em tempo real", "Confirmação de leitura", "Indicador de digitação", "Mapa de usuários até 50 km", "Ocultar perfil", "Curtidas e conexões", "Conversas em tempo real", "Verificação de vivacidade", "Bloquear e denunciar",
+                ].map((item) => (
+                  <div key={item} style={{ padding: "16px 18px", border: "1px solid rgba(201,181,138,0.12)", color: "#f4ead7", fontSize: "10px", lineHeight: 1.5 }}>
+                    <span style={{ color: "#c9b58a", marginRight: "9px" }}>+</span>{item}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section style={{ padding: "55px 0 20px" }}>
+              <div style={{ border: "1px solid rgba(201,181,138,0.16)", background: "rgba(201,181,138,0.025)", padding: "34px clamp(22px, 5vw, 48px)" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "14px" }}>SEGURANÇA</div>
+                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.2px", margin: "0 0 16px" }}>Sua segurança vem primeiro.</h2>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, margin: "0 0 14px" }}>A MOON oferece recursos para que você tenha mais controle sobre sua experiência, incluindo ocultar perfis, bloquear usuários e denunciar comportamentos inadequados.</p>
+                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, margin: 0 }}>A plataforma é destinada exclusivamente a maiores de 18 anos e conta com verificação de vivacidade para ajudar a confirmar a presença de uma pessoa real por trás do perfil.</p>
+              </div>
+            </section>
+
+            <section style={{ padding: "55px 0 20px" }}>
+              <div style={{ textAlign: "center", marginBottom: "28px" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>FAQ</div>
+                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.5px", margin: 0 }}>Perguntas frequentes.</h2>
+              </div>
+              <div style={{ display: "grid", gap: "8px" }}>
+                {[
+                  ["A MOON É GRATUITA?", "A MOON possui recursos gratuitos para criar perfil, descobrir pessoas, curtir perfis e conversar. Alguns recursos adicionais podem ser disponibilizados como recursos pagos."],
+                  ["A MOON É 18+?", "Sim. A MOON é destinada exclusivamente a pessoas maiores de 18 anos."],
+                  ["PRECISO DAR MATCH PARA CONVERSAR?", "Não. Na MOON, você pode iniciar uma conversa sem precisar esperar um Match."],
+                  ["COMO FUNCIONA A VERIFICAÇÃO?", "A verificação de vivacidade utiliza a câmera para ajudar a confirmar que existe uma pessoa real por trás do perfil."],
+                  ["POSSO OCULTAR OU BLOQUEAR UM PERFIL?", "Sim. A MOON oferece recursos para ocultar perfis, bloquear usuários e realizar denúncias."],
+                  ["A MOON É DE FLORIANÓPOLIS?", "A MOON nasceu em Florianópolis, mas a plataforma foi criada para conectar pessoas independentemente da cidade."],
+                ].map(([question, answer]) => (
+                  <div key={question} style={{ padding: "20px", border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.012)" }}>
+                    <div style={{ color: "#f4ead7", fontSize: "10px", fontWeight: 500, letterSpacing: "1.2px", marginBottom: "9px" }}>{question}</div>
+                    <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{answer}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section style={{ padding: "55px 0 20px" }}>
+              <div style={{ textAlign: "center", padding: "42px 24px", border: "1px solid rgba(201,181,138,0.22)", background: "radial-gradient(circle at center, rgba(201,181,138,0.08), rgba(0,0,0,0) 65%)" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "4px", marginBottom: "14px" }}>LANÇAMENTO</div>
+                <div style={{ color: "#f4ead7", fontSize: "clamp(28px, 6vw, 44px)", fontWeight: 400, letterSpacing: "5px" }}>10.10.2026</div>
+                <p style={{ color: "#f4ead7", fontSize: "11px", letterSpacing: "1.5px", margin: "16px 0 0" }}>A MOON ESTÁ CHEGANDO.</p>
+              </div>
+            </section>
+
+            <section style={{ padding: "55px 0 20px" }}>
+              <div style={{ textAlign: "center", marginBottom: "25px" }}>
+                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>INFORMAÇÕES</div>
+                <h2 style={{ color: "#f4ead7", fontSize: "22px", fontWeight: 400, letterSpacing: "1px", margin: 0 }}>Transparência e controle.</h2>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "10px" }}>
+                {[["TERMOS DE USO", "terms"], ["POLÍTICA DE PRIVACIDADE", "privacy"], ["POLÍTICA DE COOKIES", "cookies"]].map(([label, page]) => (
+                  <button key={page} type="button" onClick={() => { setLegalPage(page); setMessage(""); }} style={{ minHeight: "58px", padding: "0 18px", border: "1px solid rgba(201,181,138,0.16)", background: "rgba(255,255,255,0.012)", color: "#f4ead7", cursor: "pointer", fontSize: "9px", letterSpacing: "1.3px" }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <div style={{ padding: "45px 0 10px", textAlign: "center", color: "#55514b", fontSize: "9px", lineHeight: 1.8, letterSpacing: "0.8px" }}>
+              MOON · FIND YOUR NIGHT.<br />
+              Plataforma 18+ de relacionamento e conexões.
+            </div>
           </div>
         </section>
       )}
@@ -10934,130 +11044,19 @@ const filteredConversations = conversations
       )}
 
       {screen === "home" && (
-        <section
-          className="home-screen"
-          style={{
-            minHeight: "100vh",
-            overflowY: "auto",
-            boxSizing: "border-box",
-            paddingBottom: "80px",
-          }}
-        >
+        <section className="home-screen" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", boxSizing: "border-box", padding: "40px 20px" }}>
           <div className="moon-logo">MOON</div>
           <p className="moon-tagline">FIND YOUR NIGHT.</p>
-
-          <div className="home-buttons">
-            <button onClick={() => setScreen("login")}>ENTER</button>
-            <button onClick={() => { setMessage(""); setSignupAccountType("personal"); setScreen("register"); }}>CREATE ACCOUNT</button>
-          </div>
-          <div style={{ margin: "18px auto 0", textAlign: "center" }}>
-            <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ padding: "10px 14px", border: "1px solid rgba(201,181,138,.35)", borderRadius: "12px", background: "rgba(201,181,138,.06)", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.2px", cursor: "pointer" }}>＋ ADICIONAR MOON À TELA INICIAL</button>
-          </div>
-
-          <div style={{ width: "min(920px, calc(100% - 32px))", margin: "75px auto 0", textAlign: "left" }}>
-            <section style={{ padding: "42px 0 20px", borderTop: "1px solid rgba(201,181,138,0.16)" }}>
-              <div style={{ textAlign: "center", maxWidth: "760px", margin: "0 auto" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "15px" }}>SOBRE A MOON</div>
-                <h2 style={{ color: "#f4ead7", fontSize: "clamp(24px, 4vw, 34px)", fontWeight: 400, letterSpacing: "1.5px", lineHeight: 1.25, margin: "0 0 18px" }}>Uma nova forma de se conectar.</h2>
-                <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: 1.9, margin: 0 }}>A MOON é uma plataforma de relacionamento e conexões criada para aproximar pessoas. Um espaço para conhecer novos perfis, descobrir interesses em comum, iniciar conversas e explorar novas possibilidades.</p>
-                <p style={{ color: "#f4ead7", fontSize: "13px", lineHeight: 1.9, margin: "14px 0 0" }}>A plataforma nasceu em Florianópolis e foi pensada para pessoas gays, bissexuais, trans e queer que desejam conhecer novas pessoas com mais liberdade, controle e segurança.</p>
-              </div>
-            </section>
-
-            <section style={{ padding: "55px 0 20px" }}>
-              <div style={{ textAlign: "center", marginBottom: "28px" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>COMO FUNCIONA</div>
-                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.5px", margin: 0 }}>Conheça. Conecte. Converse.</h2>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "12px" }}>
-                {[
-                  ["01", "CRIE SEU PERFIL", "Adicione suas fotos, informações e conte um pouco sobre você."],
-                  ["02", "DESCUBRA PESSOAS", "Explore perfis, use filtros e descubra pessoas próximas."],
-                  ["03", "CONECTE-SE", "Curta perfis, encontre interesses em comum e crie novas conexões."],
-                  ["04", "CONVERSE", "Comece uma conversa e continue a conexão em tempo real."],
-                ].map(([number, title, text]) => (
-                  <article key={number} style={{ minHeight: "170px", boxSizing: "border-box", padding: "24px", border: "1px solid rgba(201,181,138,0.16)", background: "rgba(255,255,255,0.018)" }}>
-                    <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "2px", marginBottom: "20px" }}>{number}</div>
-                    <h3 style={{ color: "#f4ead7", fontSize: "11px", fontWeight: 500, letterSpacing: "1.5px", margin: "0 0 12px" }}>{title}</h3>
-                    <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{text}</p>
-                  </article>
-                ))}
-              </div>
-            </section>
-
-            <section style={{ padding: "55px 0 20px" }}>
-              <div style={{ textAlign: "center", marginBottom: "28px" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>RECURSOS</div>
-                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.5px", margin: 0 }}>Feito para você explorar.</h2>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "10px" }}>
-                {[
-                  "Filtros ilimitados", "Status ativo em tempo real", "Confirmação de leitura", "Indicador de digitação", "Mapa de usuários até 50 km", "Ocultar perfil", "Curtidas e conexões", "Conversas em tempo real", "Verificação de vivacidade", "Bloquear e denunciar",
-                ].map((item) => (
-                  <div key={item} style={{ padding: "16px 18px", border: "1px solid rgba(201,181,138,0.12)", color: "#f4ead7", fontSize: "10px", lineHeight: 1.5 }}>
-                    <span style={{ color: "#c9b58a", marginRight: "9px" }}>+</span>{item}
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section style={{ padding: "55px 0 20px" }}>
-              <div style={{ border: "1px solid rgba(201,181,138,0.16)", background: "rgba(201,181,138,0.025)", padding: "34px clamp(22px, 5vw, 48px)" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "14px" }}>SEGURANÇA</div>
-                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.2px", margin: "0 0 16px" }}>Sua segurança vem primeiro.</h2>
-                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, margin: "0 0 14px" }}>A MOON oferece recursos para que você tenha mais controle sobre sua experiência, incluindo ocultar perfis, bloquear usuários e denunciar comportamentos inadequados.</p>
-                <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.8, margin: 0 }}>A plataforma é destinada exclusivamente a maiores de 18 anos e conta com verificação de vivacidade para ajudar a confirmar a presença de uma pessoa real por trás do perfil.</p>
-              </div>
-            </section>
-
-            <section style={{ padding: "55px 0 20px" }}>
-              <div style={{ textAlign: "center", marginBottom: "28px" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>FAQ</div>
-                <h2 style={{ color: "#f4ead7", fontSize: "25px", fontWeight: 400, letterSpacing: "1.5px", margin: 0 }}>Perguntas frequentes.</h2>
-              </div>
-              <div style={{ display: "grid", gap: "8px" }}>
-                {[
-                  ["A MOON É GRATUITA?", "A MOON possui recursos gratuitos para criar perfil, descobrir pessoas, curtir perfis e conversar. Alguns recursos adicionais podem ser disponibilizados como recursos pagos."],
-                  ["A MOON É 18+?", "Sim. A MOON é destinada exclusivamente a pessoas maiores de 18 anos."],
-                  ["PRECISO DAR MATCH PARA CONVERSAR?", "Não. Na MOON, você pode iniciar uma conversa sem precisar esperar um Match."],
-                  ["COMO FUNCIONA A VERIFICAÇÃO?", "A verificação de vivacidade utiliza a câmera para ajudar a confirmar que existe uma pessoa real por trás do perfil."],
-                  ["POSSO OCULTAR OU BLOQUEAR UM PERFIL?", "Sim. A MOON oferece recursos para ocultar perfis, bloquear usuários e realizar denúncias."],
-                  ["A MOON É DE FLORIANÓPOLIS?", "A MOON nasceu em Florianópolis, mas a plataforma foi criada para conectar pessoas independentemente da cidade."],
-                ].map(([question, answer]) => (
-                  <div key={question} style={{ padding: "20px", border: "1px solid rgba(255,255,255,0.08)", background: "rgba(255,255,255,0.012)" }}>
-                    <div style={{ color: "#f4ead7", fontSize: "10px", fontWeight: 500, letterSpacing: "1.2px", marginBottom: "9px" }}>{question}</div>
-                    <p style={{ color: "#f4ead7", fontSize: "11px", lineHeight: 1.75, margin: 0 }}>{answer}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section style={{ padding: "55px 0 20px" }}>
-              <div style={{ textAlign: "center", padding: "42px 24px", border: "1px solid rgba(201,181,138,0.22)", background: "radial-gradient(circle at center, rgba(201,181,138,0.08), rgba(0,0,0,0) 65%)" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "4px", marginBottom: "14px" }}>LANÇAMENTO</div>
-                <div style={{ color: "#f4ead7", fontSize: "clamp(28px, 6vw, 44px)", fontWeight: 400, letterSpacing: "5px" }}>10.10.2026</div>
-                <p style={{ color: "#f4ead7", fontSize: "11px", letterSpacing: "1.5px", margin: "16px 0 0" }}>A MOON ESTÁ CHEGANDO.</p>
-              </div>
-            </section>
-
-            <section style={{ padding: "55px 0 20px" }}>
-              <div style={{ textAlign: "center", marginBottom: "25px" }}>
-                <div style={{ color: "#c9b58a", fontSize: "9px", letterSpacing: "3.5px", marginBottom: "12px" }}>INFORMAÇÕES</div>
-                <h2 style={{ color: "#f4ead7", fontSize: "22px", fontWeight: 400, letterSpacing: "1px", margin: 0 }}>Transparência e controle.</h2>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: "10px" }}>
-                {[["TERMOS DE USO", "terms"], ["POLÍTICA DE PRIVACIDADE", "privacy"], ["POLÍTICA DE COOKIES", "cookies"]].map(([label, page]) => (
-                  <button key={page} type="button" onClick={() => { setLegalPage(page); setMessage(""); }} style={{ minHeight: "58px", padding: "0 18px", border: "1px solid rgba(201,181,138,0.16)", background: "rgba(255,255,255,0.012)", color: "#f4ead7", cursor: "pointer", fontSize: "9px", letterSpacing: "1.3px" }}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <div style={{ padding: "45px 0 10px", textAlign: "center", color: "#55514b", fontSize: "9px", lineHeight: 1.8, letterSpacing: "0.8px" }}>
-              MOON · FIND YOUR NIGHT.<br />
-              Plataforma 18+ de relacionamento e conexões.
+          <div style={{ width: "min(100%, 390px)", margin: "42px auto 0", textAlign: "center" }}>
+            <p style={{ color: "#f4ead7", fontSize: "12px", lineHeight: 1.7, marginBottom: "24px" }}>Entre na sua conta ou crie seu perfil para começar a se conectar.</p>
+            <div className="home-buttons">
+              <button type="button" onClick={() => { setMessage(""); setScreen("login"); }}>ENTRAR</button>
+              <button type="button" onClick={() => { setMessage(""); setSignupAccountType("personal"); setScreen("register"); }}>CRIAR CONTA</button>
             </div>
+            <div style={{ margin: "18px auto 0", textAlign: "center" }}>
+              <button type="button" onClick={() => setInstallGuidePlatform("choose")} style={{ padding: "10px 14px", border: "1px solid rgba(201,181,138,.35)", borderRadius: "12px", background: "rgba(201,181,138,.06)", color: "#c9b58a", fontSize: "9px", letterSpacing: "1.2px", cursor: "pointer" }}>＋ ADICIONAR MOON À TELA INICIAL</button>
+            </div>
+            <button type="button" onClick={() => { setMessage(""); setScreen("ageGate"); }} style={{ marginTop: "28px", padding: "8px 12px", border: "0", background: "transparent", color: "#777", fontSize: "9px", letterSpacing: "1px", cursor: "pointer" }}>VOLTAR À APRESENTAÇÃO</button>
           </div>
         </section>
       )}
