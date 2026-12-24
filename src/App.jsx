@@ -5022,13 +5022,13 @@ function App() {
         if (!Number.isInteger(age) || age < 18) return false;
 
         // Perfis sem last_active_at continuam elegíveis; quando há timestamp,
-        // perfis inativos há mais de 24h ficam fora da descoberta.
+        // perfis inativos há mais de 48h ficam fora da descoberta.
         const lastActiveAt = profile.last_active_at
           ? new Date(profile.last_active_at).getTime()
           : null;
         if (lastActiveAt !== null && Number.isFinite(lastActiveAt)) {
           const inactiveForMs = now - lastActiveAt;
-          if (inactiveForMs > 24 * 60 * 60 * 1000) return false;
+          if (inactiveForMs > 48 * 60 * 60 * 1000) return false;
           if (inactiveForMs < -24 * 60 * 60 * 1000) return false;
         }
         return true;
